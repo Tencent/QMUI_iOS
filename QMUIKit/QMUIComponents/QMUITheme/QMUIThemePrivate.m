@@ -26,6 +26,7 @@
 #import "UIBarItem+QMUI.h"
 #import "UITabBar+QMUI.h"
 #import "UITabBarItem+QMUI.h"
+#import "QMUIBarProtocol.h"
 
 // QMUI classes
 #import "QMUIImagePickerCollectionViewCell.h"
@@ -76,23 +77,19 @@
                                                                                               NSStringFromSelector(@selector(separatorColor)),],
                                        NSStringFromClass(UITableViewCell.class):            @[NSStringFromSelector(@selector(qmui_selectedBackgroundColor)),],
                                        NSStringFromClass(UICollectionViewCell.class):            @[NSStringFromSelector(@selector(qmui_selectedBackgroundColor)),],
-                                       NSStringFromClass(UINavigationBar.class):                   ({
-                                           NSMutableArray<NSString *> *result = @[
-                                               NSStringFromSelector(@selector(qmui_effect)),
-                                               NSStringFromSelector(@selector(qmui_effectForegroundColor)),
-                                           ].mutableCopy;
-                                           if (@available(iOS 15.0, *)) {
-                                               // iOS 15 在 UINavigationBar (QMUI) 里对所有旧版接口都映射到 standardAppearance，所以重新设置一次 standardAppearance 就可以更新所有样式
-                                               [result addObject:NSStringFromSelector(@selector(standardAppearance))];
-                                           } else {
-                                               [result addObjectsFromArray:@[NSStringFromSelector(@selector(barTintColor)),]];
-                                           }
-                                           result.copy;
-                                       }),
+                                       // UINavigationBar (QMUI) 里对所有旧版接口都映射到 standardAppearance，所以重新设置一次 standardAppearance 就可以更新所有样式
+                                       // 渐变里只有 colors 是颜色，locations、startPoint、endPoint 不是颜色，不需要在这里注册刷新
+                                       NSStringFromClass(UINavigationBar.class):            @[
+                                           NSStringFromSelector(@selector(qmui_effect)),
+                                           NSStringFromSelector(@selector(qmui_effectForegroundColor)),
+                                           NSStringFromSelector(@selector(qmui_effectForegroundGradientColors)),
+                                           NSStringFromSelector(@selector(standardAppearance)),
+                                       ],
                                        NSStringFromClass(UIToolbar.class):                  @[NSStringFromSelector(@selector(barTintColor)),],
                                        NSStringFromClass(UITabBar.class):                   @[
                                            NSStringFromSelector(@selector(qmui_effect)),
                                            NSStringFromSelector(@selector(qmui_effectForegroundColor)),
+                                           NSStringFromSelector(@selector(qmui_effectForegroundGradientColors)),
                                            NSStringFromSelector(@selector(standardAppearance)),
                                        ],
                                        NSStringFromClass(UISearchBar.class):                        @[NSStringFromSelector(@selector(barTintColor)),
@@ -106,7 +103,8 @@
                                                                                                       NSStringFromSelector(@selector(qmui_badgeTextColor)),
                                                                                                       NSStringFromSelector(@selector(qmui_updatesIndicatorColor)),],
                                        NSStringFromClass(UIVisualEffectView.class):                 @[NSStringFromSelector(@selector(effect)),
-                                                                                                      NSStringFromSelector(@selector(qmui_foregroundColor))],
+                                                                                                      NSStringFromSelector(@selector(qmui_foregroundColor)),
+                                                                                                      NSStringFromSelector(@selector(qmui_foregroundGradientColors))],
                                        NSStringFromClass(UIImageView.class):                        @[NSStringFromSelector(@selector(image))],
                                        
                                        // QMUI classes

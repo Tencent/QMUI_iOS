@@ -31,6 +31,8 @@
 
 #define IS_XCTEST (!!NSProcessInfo.processInfo.environment[@"XCTestConfigurationFilePath"])
 
+/// IOS9_SDK_ALLOWED ~ IOS15_SDK_ALLOWED 已废弃：QMUI 最低支持 iOS 15 后这些宏恒定义，QMUI 内部已不再使用。
+/// 为兼容外部业务暂时保留定义，下一个大版本将删除，请业务尽快移除对这些宏的依赖。
 #if __IPHONE_OS_VERSION_MAX_ALLOWED >= 90000
 /// 当前编译使用的 Base SDK 版本为 iOS 9.0 及以上
 #define IOS9_SDK_ALLOWED YES
@@ -81,6 +83,16 @@
 #define IOS18_SDK_ALLOWED YES
 #endif
 
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000
+/// 当前编译使用的 Base SDK 版本为 iOS 26.0 及以上
+#define IOS26_SDK_ALLOWED YES
+#endif
+
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 270100
+/// 当前编译使用的 Base SDK 版本为 iOS 27.1 及以上（iPhone Duo 相关 API 从 iOS 27.1 开始提供）
+#define IOS27_1_SDK_ALLOWED YES
+#endif
+
 #pragma mark - Clang
 
 #define ArgumentToString(macro) #macro
@@ -99,7 +111,7 @@
 #define BeginIgnoreDeprecatedWarning BeginIgnoreClangWarning(-Wdeprecated-declarations)
 #define EndIgnoreDeprecatedWarning EndIgnoreClangWarning
 
-#pragma mark - 忽略 iOS 13 KVC 访问私有属性限制
+#pragma mark - 忽略系统 KVC 访问私有属性限制
 
 /// 将 KVC 代码包裹在这个宏中，可忽略系统的  KVC 访问限制
 #define BeginIgnoreUIKVCAccessProhibited NSThread.currentThread.qmui_shouldIgnoreUIKVCAccessProhibited = YES;
@@ -122,7 +134,8 @@
 
 /// 是否横竖屏
 /// 用户界面横屏了才会返回YES
-#define IS_LANDSCAPE UIInterfaceOrientationIsLandscape(UIApplication.sharedApplication.statusBarOrientation)
+/// 基于当前 windowScene 的 interfaceOrientation 判断，scene 尚未连接时回退到设备方向
+#define IS_LANDSCAPE UIInterfaceOrientationIsLandscape(QMUIHelper.qmui_interfaceOrientation)
 /// 无论支不支持横屏，只要设备横屏了，就会返回YES
 #define IS_DEVICE_LANDSCAPE UIDeviceOrientationIsLandscape([[UIDevice currentDevice] orientation])
 
@@ -182,6 +195,9 @@
 /// 当前设备是否拥有灵动岛
 #define IS_DYNAMICISLAND_DEVICE [QMUIHelper isDynamicIslandDevice]
 
+/// 当前设备是否为折叠屏设备（例如 iPhone Duo），注意它只表达硬件能力，不代表当前正在使用哪块屏幕、也不代表当前是否处于半折状态，不可用于布局判断，详见 QMUIHelper.isFoldableDevice 的注释
+#define IS_FOLDABLE_DEVICE [QMUIHelper isFoldableDevice]
+
 #pragma mark - 变量-布局相关
 
 /// 获取一个像素
@@ -199,8 +215,8 @@
 /// tabBar相关frame
 #define TabBarHeight (IS_IPAD ? (IS_NOTCHED_SCREEN ? 65 : 50) : (IS_LANDSCAPE ? PreferredValueForVisualDevice(49, 32) : 49) + SafeAreaInsetsConstantForDeviceWithNotch.bottom)
 
-/// 状态栏高度(来电等情况下，状态栏高度会发生变化，所以应该实时计算，iOS 13 起，来电等情况下状态栏高度不会改变)
-#define StatusBarHeight (UIApplication.sharedApplication.statusBarHidden ? 0 : UIApplication.sharedApplication.statusBarFrame.size.height)
+/// 状态栏高度，基于当前 windowScene 的 statusBarManager 实时计算，状态栏不可见或 scene 尚未连接时为 0
+#define StatusBarHeight (QMUIHelper.qmui_statusBarHeight)
 
 /// 状态栏高度(如果状态栏不可见，也会返回一个普通状态下可见的高度)
 #define StatusBarHeightConstant [QMUIHelper statusBarHeightConstant]
@@ -215,8 +231,14 @@
 /// 同上，这里用于获取它的静态常量值
 #define NavigationContentTopConstant (QMUIHelper.navigationBarMaxYConstant)
 
-/// 判断当前是否是处于分屏模式的 iPad 或 iOS 16.1 的台前调度模式
+/// 判断当前 App 是否开启了 iOS 26 的液态玻璃特性
+#define IS_LIQUID_GLASS (QMUIHelper.liquidGlassEnabled)
+
+/// 判断当前是否是处于分屏模式的 iPad
 #define IS_SPLIT_SCREEN_IPAD (IS_IPAD && APPLICATION_WIDTH != SCREEN_WIDTH)
+
+/// 判断是否处于 iPad 台前调度模式
+#define IS_STAGE_MANAGER_IPAD (IS_IPAD && APPLICATION_HEIGHT != SCREEN_HEIGHT)
 
 /// iPhoneX 系列全面屏手机的安全区域的静态值
 #define SafeAreaInsetsConstantForDeviceWithNotch [QMUIHelper safeAreaInsetsForDeviceWithNotch]
@@ -630,6 +652,25 @@ CG_INLINE CGSize
 CGSizeRemoveFloatMin(CGSize size) {
     CGSize result = CGSizeMake(removeFloatMin(size.width), removeFloatMin(size.height));
     return result;
+}
+
+/// 专用于对 -[UIView sizeThatFits:] 传进来的 size 参数做预处理，使其更便于后续计算。
+/// 如果传入宽度为0，则视为希望得到不受限的内容大小。
+/// 如果传进来的 size 是当前 view 的大小，则认为当前是通过调用 sizeToFit 触发的 sizeThatFits:（系统特性如此），此时按照宽高不受限来计算最新大小（特别的，UILabel 是保持当前宽度不变，计算新的高度，与这里的逻辑不同）
+/// 如果传进来的宽度不为0但高度为0，则视为希望得到基于当前宽度下的最新高度。
+/// @param size sizeThatFits: 的参数 size
+/// @param currentViewSize 当前 view 的大小，一般为 self.bounds.size。
+/// @return 标准化的 size，用于后续的 sizeThatFits 计算，不存在0的数值，用 CGFLOAT_MAX 代表不受限。
+CG_INLINE CGSize
+CGSizeThatFitsPreprocess(CGSize size, CGSize currentViewSize) {
+    if (size.width <= 0) {
+        size = CGSizeMax;
+    } else if (CGSizeEqualToSize(currentViewSize, size)) {
+        size = CGSizeMax;
+    } else if (size.height <= 0) {
+        size.height = CGFLOAT_MAX;
+    }
+    return size;
 }
 
 #pragma mark - CGRect

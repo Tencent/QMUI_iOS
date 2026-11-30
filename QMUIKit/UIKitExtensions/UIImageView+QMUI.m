@@ -17,6 +17,7 @@
 #import "QMUICore.h"
 #import "CALayer+QMUI.h"
 #import "UIView+QMUI.h"
+#import "UIImage+QMUI.h"
 
 @interface UIImageView ()
 
@@ -47,7 +48,10 @@ QMUISynthesizeNSIntegerProperty(qimgv_currentAnimatedImageIndex, setQimgv_curren
                 
                 if (selfObject.qmui_smoothAnimation && image.images) {
                     if (image != selfObject.qimgv_animatedImage) {
-                        callSuperBlock(nil);
+                        // 就算你设置 nil，系统也还是会让 imageView 自身渲染图片，导致 imageView 和内部的 layer 都在渲染图片，产生重叠，所以这里设置一张透明图来规避
+                        UIImage *placeholderImage = [UIImage qmui_imageWithColor:UIColor.clearColor size:image.size cornerRadius:0];
+                        [image qmui_bindObject:placeholderImage forKey:@"placeholderImage"];
+                        callSuperBlock(placeholderImage);
                         selfObject.qimgv_animatedImage = image;
                         [selfObject qimgv_requestToStartAnimation];
                     }
@@ -62,7 +66,8 @@ QMUISynthesizeNSIntegerProperty(qimgv_currentAnimatedImageIndex, setQimgv_curren
         OverrideImplementation([UIImageView class], @selector(image), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^UIImage *(UIImageView *selfObject) {
                 if (selfObject.qimgv_animatedImage) {
-                    return selfObject.qimgv_animatedImage;
+                    UIImage *placeholderImage = [selfObject.qimgv_animatedImage qmui_getBoundObjectForKey:@"placeholderImage"];
+                    return placeholderImage;
                 }
                 
                 // call super
@@ -151,6 +156,7 @@ QMUISynthesizeNSIntegerProperty(qimgv_currentAnimatedImageIndex, setQimgv_curren
         [self.qimgv_animatedImageLayer removeFromSuperlayer];
         self.qimgv_animatedImageLayer = nil;
     }
+    self.qimgv_currentAnimatedImageIndex = -1;
 }
 
 - (void)qimgv_updateAnimationStateAutomatically {
@@ -206,13 +212,7 @@ static char kAssociatedObjectKey_pause;
     if (!self.image) {
         return;
     }
-    CGSize currentSize = self.frame.size;
-    if (currentSize.width <= 0) {
-        currentSize.width = self.image.size.width;
-    }
-    if (currentSize.height <= 0) {
-        currentSize.height = self.image.size.height;
-    }
+    CGSize currentSize = self.image.size;
     CGFloat horizontalRatio = limitSize.width / currentSize.width;
     CGFloat verticalRatio = limitSize.height / currentSize.height;
     CGFloat ratio = fmin(horizontalRatio, verticalRatio);

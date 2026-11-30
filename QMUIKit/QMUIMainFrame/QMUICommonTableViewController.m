@@ -107,9 +107,9 @@ NSString *const QMUICommonTableViewControllerSectionFooterIdentifier = @"QMUISec
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    if (!self.tableView.allowsMultipleSelection) {
+    if ([self shouldClearSelectionAutomatically]) {
         [self qmui_animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext>  _Nonnull context) {
-            [self.tableView qmui_clearsSelection];
+            [self.tableView qmui_clearSelection];
         } completion:nil];
     }
 }
@@ -318,6 +318,10 @@ NSString *const QMUICommonTableViewControllerSectionFooterIdentifier = @"QMUISec
 
 - (BOOL)shouldHideTableHeaderViewInitial {
     return NO;
+}
+
+- (BOOL)shouldClearSelectionAutomatically {
+    return !self.tableView.allowsMultipleSelection;
 }
 
 @end

@@ -54,7 +54,7 @@
     });
 }
 
-- (void)qmui_clearsSelection {
+- (void)qmui_clearSelection {
     NSArray *selectedItemIndexPaths = [self indexPathsForSelectedItems];
     for (NSIndexPath *indexPath in selectedItemIndexPaths) {
         [self deselectItemAtIndexPath:indexPath animated:YES];

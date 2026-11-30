@@ -59,30 +59,29 @@ void QMUISaveVideoAtPathToSavedPhotosAlbumWithAlbumAssetsGroup(NSString *videoPa
     return self;
 }
 
-+ (QMUIAssetAuthorizationStatus)authorizationStatus {
-    __block QMUIAssetAuthorizationStatus status;
-    // 获取当前应用对照片的访问授权状态
-    PHAuthorizationStatus authorizationStatus = [PHPhotoLibrary authorizationStatus];
-    if (authorizationStatus == PHAuthorizationStatusRestricted || authorizationStatus == PHAuthorizationStatusDenied) {
-        status = QMUIAssetAuthorizationStatusNotAuthorized;
-    } else if (authorizationStatus == PHAuthorizationStatusNotDetermined) {
-        status = QMUIAssetAuthorizationStatusNotDetermined;
-    } else {
-        status = QMUIAssetAuthorizationStatusAuthorized;
++ (QMUIAssetAuthorizationStatus)qmui_authorizationStatusWithPHAuthorizationStatus:(PHAuthorizationStatus)phStatus {
+    switch (phStatus) {
+        case PHAuthorizationStatusRestricted:
+        case PHAuthorizationStatusDenied:
+            return QMUIAssetAuthorizationStatusNotAuthorized;
+        case PHAuthorizationStatusNotDetermined:
+            return QMUIAssetAuthorizationStatusNotDetermined;
+        case PHAuthorizationStatusLimited:
+            return QMUIAssetAuthorizationStatusLimited;
+        default:
+            return QMUIAssetAuthorizationStatusAuthorized;
     }
-    return status;
+}
+
++ (QMUIAssetAuthorizationStatus)authorizationStatus {
+    // 获取当前应用对照片的访问授权状态
+    PHAuthorizationStatus authorizationStatus = [PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelReadWrite];
+    return [self qmui_authorizationStatusWithPHAuthorizationStatus:authorizationStatus];
 }
 
 + (void)requestAuthorization:(void(^)(QMUIAssetAuthorizationStatus status))handler {
-    [PHPhotoLibrary requestAuthorization:^(PHAuthorizationStatus phStatus) {
-        QMUIAssetAuthorizationStatus status;
-        if (phStatus == PHAuthorizationStatusRestricted || phStatus == PHAuthorizationStatusDenied) {
-            status = QMUIAssetAuthorizationStatusNotAuthorized;
-        } else if (phStatus == PHAuthorizationStatusNotDetermined) {
-            status = QMUIAssetAuthorizationStatusNotDetermined;
-        } else {
-            status = QMUIAssetAuthorizationStatusAuthorized;
-        }
+    [PHPhotoLibrary requestAuthorizationForAccessLevel:PHAccessLevelReadWrite handler:^(PHAuthorizationStatus phStatus) {
+        QMUIAssetAuthorizationStatus status = [self qmui_authorizationStatusWithPHAuthorizationStatus:phStatus];
         if (handler) {
             handler(status);
         }

@@ -20,279 +20,170 @@
 #import "QMUIMultipleDelegates.h"
 #import "NSArray+QMUI.h"
 #import "UIView+QMUI.h"
+#import "UIViewController+QMUI.h"
 
-@class QMUIKeyboardViewFrameObserver;
-@protocol QMUIKeyboardViewFrameObserverDelegate <NSObject>
-@required
-- (void)keyboardViewFrameDidChange:(UIView *)keyboardView;
-@end
-
-@interface QMUIKeyboardManager () <QMUIKeyboardViewFrameObserverDelegate>
+@interface QMUIKeyboardManager ()
 
 @property(nonatomic, strong) NSMutableArray <NSValue *> *targetResponderValues;
 
-@property(nonatomic, strong) QMUIKeyboardUserInfo *lastUserInfo;
-@property(nonatomic, assign) CGRect keyboardMoveBeginRect;
-
 @property(nonatomic, weak) UIResponder *currentResponder;
-//@property(nonatomic, weak) UIResponder *currentResponderWhenResign;
 
 @property(nonatomic, assign) BOOL debug;
 
 @end
 
-
-@interface UIView (KeyboardManager)
-
-- (id)qmui_findFirstResponder;
-
-@end
-
-@implementation UIView (KeyboardManager)
-
-- (id)qmui_findFirstResponder {
-    if (self.isFirstResponder) {
-        return self;
-    }
-    for (UIView *subView in self.subviews) {
-        id responder = [subView qmui_findFirstResponder];
-        if (responder) return responder;
-    }
-    return nil;
-}
-
-@end
-
-
 @interface UIResponder ()
 
 /// 系统自己的isFirstResponder有延迟，这里手动记录UIResponder是否isFirstResponder，QMUIKeyboardManager内部自己使用
-@property(nonatomic, assign) BOOL keyboardManager_isFirstResponder;
+@property(nonatomic, assign) BOOL qmuikbm_isFirstResponder;
+@property(nonatomic, strong, readwrite) QMUIKeyboardManager *qmui_keyboardManager;
+- (void)qmuikbm_initKeyboardManagerIfNeeded;
 @end
 
-
-@implementation UIResponder (KeyboardManager)
-
-QMUISynthesizeIdStrongProperty(qmui_keyboardManager, setQmui_keyboardManager)
-QMUISynthesizeBOOLProperty(keyboardManager_isFirstResponder, setKeyboardManager_isFirstResponder)
-
-+ (void)load {
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        OverrideImplementation([UIResponder class], @selector(becomeFirstResponder), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
-            return ^BOOL(UIResponder *selfObject) {
-                selfObject.keyboardManager_isFirstResponder = YES;
-                
-                // call super
-                BOOL (*originSelectorIMP)(id, SEL);
-                originSelectorIMP = (BOOL (*)(id, SEL))originalIMPProvider();
-                BOOL result = originSelectorIMP(selfObject, originCMD);
-                
-                return result;
-            };
-        });
-        
-        OverrideImplementation([UIResponder class], @selector(resignFirstResponder), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
-            return ^BOOL(UIResponder *selfObject) {
-                selfObject.keyboardManager_isFirstResponder = NO;
-//                if (selfObject.isFirstResponder &&
-//                    selfObject.qmui_keyboardManager &&
-//                    [selfObject.qmui_keyboardManager.allTargetResponders containsObject:selfObject]) {
-//                    selfObject.qmui_keyboardManager.currentResponderWhenResign = selfObject;
-//                }
-                // call super
-                BOOL (*originSelectorIMP)(id, SEL);
-                originSelectorIMP = (BOOL (*)(id, SEL))originalIMPProvider();
-                BOOL result = originSelectorIMP(selfObject, originCMD);
-                
-                return result;
-            };
-        });
-    });
-}
-
+@interface UIView (QMUIKeyboardManager)
+- (NSArray<UIView *> *)qmuikbm_subviewsClassMatched:(NSString *)className;
+- (UIView *)qmuikbm_subviewClassFirstMatched:(NSString *)className;
 @end
 
-
-@interface QMUIKeyboardViewFrameObserver : NSObject
-
-@property (nonatomic, weak) id <QMUIKeyboardViewFrameObserverDelegate> delegate;
-- (void)addToKeyboardView:(UIView *)keyboardView;
-+ (instancetype)observerForView:(UIView *)keyboardView;
-
+@implementation UIView (QMUIKeyboardManager)
+- (NSArray<UIView *> *)qmuikbm_subviewsClassMatched:(NSString *)className {
+    return [self.subviews qmui_filterWithBlock:^BOOL(__kindof UIView * _Nonnull item) {
+        return [NSStringFromClass(item.class) isEqualToString:className];
+    }];
+}
+- (UIView *)qmuikbm_subviewClassFirstMatched:(NSString *)className {
+    return [self.subviews qmui_firstMatchWithBlock:^BOOL(__kindof UIView * _Nonnull item) {
+        return [NSStringFromClass(item.class) isEqualToString:className];
+    }];
+}
 @end
 
-static char kAssociatedObjectKey_KeyboardViewFrameObserver;
-
-@implementation QMUIKeyboardViewFrameObserver {
-    __unsafe_unretained UIView *_keyboardView;
-}
-
-- (void)addToKeyboardView:(UIView *)keyboardView {
-    if (_keyboardView == keyboardView) {
-        return;
-    }
-    if (_keyboardView) {
-        [self removeFrameObserver];
-        objc_setAssociatedObject(_keyboardView, &kAssociatedObjectKey_KeyboardViewFrameObserver, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    _keyboardView = keyboardView;
-    if (keyboardView) {
-        [self addFrameObserver];
-    }
-    objc_setAssociatedObject(keyboardView, &kAssociatedObjectKey_KeyboardViewFrameObserver, self, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-}
-
-- (void)addFrameObserver {
-    if (!_keyboardView) {
-        return;
-    }
-    [_keyboardView addObserver:self forKeyPath:@"frame" options:kNilOptions context:NULL];
-    [_keyboardView addObserver:self forKeyPath:@"center" options:kNilOptions context:NULL];
-    [_keyboardView addObserver:self forKeyPath:@"bounds" options:kNilOptions context:NULL];
-    [_keyboardView addObserver:self forKeyPath:@"transform" options:kNilOptions context:NULL];
-}
-
-- (void)removeFrameObserver {
-    [_keyboardView removeObserver:self forKeyPath:@"frame"];
-    [_keyboardView removeObserver:self forKeyPath:@"center"];
-    [_keyboardView removeObserver:self forKeyPath:@"bounds"];
-    [_keyboardView removeObserver:self forKeyPath:@"transform"];
-    _keyboardView = nil;
-}
-
-- (void)dealloc {
-    [self removeFrameObserver];
-}
-
-+ (instancetype)observerForView:(UIView *)keyboardView {
-    if (!keyboardView) {
-        return nil;
-    }
-    return objc_getAssociatedObject(keyboardView, &kAssociatedObjectKey_KeyboardViewFrameObserver);
-}
-
-- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
-    if (![keyPath isEqualToString:@"frame"] &&
-        ![keyPath isEqualToString:@"center"] &&
-        ![keyPath isEqualToString:@"bounds"] &&
-        ![keyPath isEqualToString:@"transform"]) {
-        return;
-    }
-    if ([[change objectForKey:NSKeyValueChangeNotificationIsPriorKey] boolValue]) {
-        return;
-    }
-    if ([[change objectForKey:NSKeyValueChangeKindKey] integerValue] != NSKeyValueChangeSetting) {
-        return;
-    }
-    id newValue = [change objectForKey:NSKeyValueChangeNewKey];
-    if (newValue == [NSNull null]) { newValue = nil; }
-    if (self.delegate) {
-        [self.delegate keyboardViewFrameDidChange:_keyboardView];
-    }
-}
-
-@end
-
+typedef NS_ENUM(NSUInteger, QMUIKeyboardEvent) {
+    QMUIKeyboardEventWillShow,
+    QMUIKeyboardEventDidShow,
+    QMUIKeyboardEventWillHide,
+    QMUIKeyboardEventDidHide,
+    QMUIKeyboardEventWillChange,
+    QMUIKeyboardEventDidChange,
+};
 
 @interface QMUIKeyboardUserInfo ()
 
 @property(nonatomic, weak, readwrite) QMUIKeyboardManager *keyboardManager;
 @property(nonatomic, strong, readwrite) NSNotification *notification;
+@property(nonatomic, assign, readonly) QMUIKeyboardEvent event;
 @property(nonatomic, weak, readwrite) UIResponder *targetResponder;
 @property(nonatomic, assign) BOOL isTargetResponderFocused;
-
-@property(nonatomic, assign, readwrite) CGFloat width;
-@property(nonatomic, assign, readwrite) CGFloat height;
-
-@property(nonatomic, assign, readwrite) CGRect beginFrame;
-@property(nonatomic, assign, readwrite) CGRect endFrame;
-
-@property(nonatomic, assign, readwrite) NSTimeInterval animationDuration;
-@property(nonatomic, assign, readwrite) UIViewAnimationCurve animationCurve;
-@property(nonatomic, assign, readwrite) UIViewAnimationOptions animationOptions;
-
-@property(nonatomic, assign, readwrite) BOOL isFloatingKeyboard;
-
 @end
 
 @implementation QMUIKeyboardUserInfo
 
-- (void)setNotification:(NSNotification *)notification {
-    _notification = notification;
-    if (self.originUserInfo) {
-        
-        _animationDuration = [[self.originUserInfo objectForKey:UIKeyboardAnimationDurationUserInfoKey] doubleValue];
-        
-        _animationCurve = (UIViewAnimationCurve)[[self.originUserInfo objectForKey:UIKeyboardAnimationCurveUserInfoKey] integerValue];
-        
-        _animationOptions = self.animationCurve<<16;
-        
-        CGRect beginFrame = [[self.originUserInfo objectForKey:UIKeyboardFrameBeginUserInfoKey] CGRectValue];
-        CGRect endFrame = [[self.originUserInfo objectForKey:UIKeyboardFrameEndUserInfoKey] CGRectValue];
-        
-        // iOS 13 分屏键盘 x 不是 0，不知道是系统 BUG 还是故意这样，先这样保护，再观察一下后面的 beta 版本
-        if (IS_SPLIT_SCREEN_IPAD && beginFrame.origin.x > 0) {
-            beginFrame.origin.x = 0;
+- (instancetype)initWithNotification:(NSNotification *)notification keyboardManager:(QMUIKeyboardManager *)keyboardManager event:(QMUIKeyboardEvent)event {
+    if (self = [super init]) {
+        _keyboardManager = keyboardManager;
+        _notification = notification;
+        if (notification.userInfo) {
+            _animationDuration = [[notification.userInfo objectForKey:UIKeyboardAnimationDurationUserInfoKey] doubleValue];
+            _animationCurve = (UIViewAnimationCurve)[[notification.userInfo objectForKey:UIKeyboardAnimationCurveUserInfoKey] integerValue];
+            _animationOptions = self.animationCurve<<16;
+            _event = event;
+            
+            if (!QMUIKeyboardManager.floatingKeyboard) {
+                CGRect beginFrame = [[notification.userInfo objectForKey:UIKeyboardFrameBeginUserInfoKey] CGRectValue];
+                CGRect endFrame = [[notification.userInfo objectForKey:UIKeyboardFrameEndUserInfoKey] CGRectValue];
+                
+                // iOS 13 分屏键盘 x 不是 0，不知道是系统 BUG 还是故意这样，先这样保护，再观察一下后面的 beta 版本
+                if (IS_SPLIT_SCREEN_IPAD && beginFrame.origin.x > 0) {
+                    beginFrame.origin.x = 0;
+                }
+                if (IS_SPLIT_SCREEN_IPAD && endFrame.origin.x > 0) {
+                    endFrame.origin.x = 0;
+                }
+                
+                _beginFrame = beginFrame;
+                _endFrame = endFrame;
+            }
         }
-        if (IS_SPLIT_SCREEN_IPAD && endFrame.origin.x > 0) {
-            endFrame.origin.x = 0;
-        }
-        
-        _beginFrame = beginFrame;
-        _endFrame = endFrame;
     }
+    return self;
+}
+
+- (NSString *)description {
+    NSString *result = [super description];
+    NSString *event = @[@"WillShow", @"DidShow", @"WillHide", @"DidHide", @"WillChange", @"DidChange"][self.event];
+    return [NSString stringWithFormat:@"%@, %@, duration: %.2f, curve: %@, options: %@, begin: %@, end: %@", result, event, self.animationDuration, @(self.animationCurve), @(self.animationOptions), NSStringFromCGRect(self.beginFrame), NSStringFromCGRect(self.endFrame)];
 }
 
 - (void)setTargetResponder:(UIResponder *)targetResponder {
     _targetResponder = targetResponder;
-    self.isTargetResponderFocused = targetResponder && targetResponder.keyboardManager_isFirstResponder;
+    self.isTargetResponderFocused = targetResponder && targetResponder.qmuikbm_isFirstResponder;
 }
 
-- (NSDictionary *)originUserInfo {
-    return self.notification ? self.notification.userInfo : nil;
-}
-
-- (CGFloat)width {
-    CGRect keyboardRect = [QMUIKeyboardManager convertKeyboardRect:_endFrame toView:nil];
-    return keyboardRect.size.width;
-}
-
-- (CGFloat)height {
-    CGRect keyboardRect = [QMUIKeyboardManager convertKeyboardRect:_endFrame toView:nil];
-    return keyboardRect.size.height;
+- (BOOL)isExtensionInput {
+    UITextInputMode *mode = self.targetResponder.textInputMode;
+    if ([NSStringFromClass(mode.class) containsString:@"ExtensionInputMode"]) {
+        return YES;
+    }
+    return NO;
 }
 
 - (CGFloat)heightInView:(UIView *)view {
+    return [self heightInView:view shouldConsiderSafeAreaInsets:YES];
+}
+
+- (CGFloat)heightInView:(UIView *)view shouldConsiderSafeAreaInsets:(BOOL)shouldConsiderSafeAreaInsets {
     if (!view) {
-        return [self height];
+        return CGRectGetHeight(_endFrame);
     }
-    CGRect keyboardRect = [QMUIKeyboardManager convertKeyboardRect:_endFrame toView:view];
-    CGRect visibleRect = CGRectIntersection(CGRectFlatted(view.bounds), CGRectFlatted(keyboardRect));
+    CGFloat minHeight = 0;
+    if (self.isTargetResponderFocused && shouldConsiderSafeAreaInsets) {
+        // 对应 performInView 里的 showBlock 分支，代表键盘正在显示，此时如果是外接键盘或浮动键盘等场景，最小的高度也应该是安全区域的高度，否则直接使用 heightInView 的返回值容易使输入框贴着屏幕底边缘，大部分情况下这是不符合预期的
+        minHeight = view.safeAreaInsets.bottom;
+    }
+    if (QMUIKeyboardManager.floatingKeyboard) return minHeight;
+    
+    CGRect keyboardRect = _endFrame;
+
+    keyboardRect = [QMUIKeyboardManager convertKeyboardRect:keyboardRect toView:view];
+    CGRect visibleRect = CGRectIntersection(view.bounds, keyboardRect);
     if (!CGRectIsValidated(visibleRect)) {
-        return 0;
+        return minHeight;
     }
-    return visibleRect.size.height;
+    CGFloat height = CGRectGetHeight(visibleRect);
+    height = MAX(height, minHeight);
+    return height;
 }
 
-- (CGRect)beginFrame {
-    return _beginFrame;
+// 判断本次事件是否为键盘离开屏幕。
+// 例如 pop 返回时，系统发出键盘收起通知的瞬间上一页的输入框仍是 firstResponder，仅凭 isTargetResponderFocused 会把收起误判为显示，
+// 导致 VC 残留 qmui_keyboardVisible = YES、qmui_keyboardHeightInView = 安全区高度。
+- (BOOL)isKeyboardLeavingScreenInView:(UIView *)view {
+    // 浮动键盘的通知不带 frame，无法据此判断，维持原逻辑
+    if (QMUIKeyboardManager.floatingKeyboard) return NO;
+    if (self.event == QMUIKeyboardEventWillHide || self.event == QMUIKeyboardEventDidHide) return YES;
+    if (CGRectIsEmpty(_endFrame)) return NO;
+    // 与屏幕（而非 view）比较，避免台前调度下键盘在屏幕内但不与 App 重叠时被误判为收起
+    UIScreen *screen = view.window.windowScene.screen ?: UIScreen.mainScreen;
+    return CGRectIsEmpty(CGRectIntersection(screen.bounds, _endFrame));
 }
 
-- (CGRect)endFrame {
-    return _endFrame;
-}
-
-- (NSTimeInterval)animationDuration {
-    return _animationDuration;
-}
-
-- (UIViewAnimationCurve)animationCurve {
-    return _animationCurve;
-}
-
-- (UIViewAnimationOptions)animationOptions {
-    return _animationOptions;
+- (void)performInView:(__kindof UIView *)view animated:(BOOL)animated showBlock:(void (^)(__kindof UIView * _Nonnull, QMUIKeyboardUserInfo * _Nonnull, CGFloat))showBlock hideBlock:(void (^)(__kindof UIView * _Nonnull, QMUIKeyboardUserInfo * _Nonnull, CGFloat))hideBlock {
+    if (!showBlock && !hideBlock) return;
+    BOOL isLeaving = [self isKeyboardLeavingScreenInView:view];
+    CGFloat height = [self heightInView:view shouldConsiderSafeAreaInsets:!isLeaving];
+    if (self.isTargetResponderFocused && !isLeaving) {
+        [UIView qmui_animateWithAnimated:animated duration:self.animationDuration delay:0 options:self.animationOptions animations:^{
+            if (showBlock) {
+                showBlock(view, self, height);
+            }
+        } completion:nil];
+    } else {
+        [UIView qmui_animateWithAnimated:animated duration:self.animationDuration delay:0 options:self.animationOptions animations:^{
+            if (hideBlock) {
+                hideBlock(view, self, height);
+            }
+        } completion:nil];
+    }
 }
 
 @end
@@ -317,27 +208,42 @@ static char kAssociatedObjectKey_KeyboardViewFrameObserver;
  */
 @implementation QMUIKeyboardManager
 
++ (void)load {
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        if (@available(iOS 16.0, *)) {
+            [self hookForRemoteKeyboardWindow];
+        }
+    });
+}
+
 + (instancetype)appearance {
     return [QMUIAppearance appearanceForClass:self];
 }
 
 - (instancetype)init {
     NSAssert(NO, @"请使用initWithDelegate:初始化");
+    BeginIgnoreClangWarning(-Wnonnull)
     return [self initWithDelegate:nil];
+    EndIgnoreClangWarning
 }
 
 - (instancetype)initWithCoder:(NSCoder *)coder {
     NSAssert(NO, @"请使用initWithDelegate:初始化");
+    BeginIgnoreClangWarning(-Wnonnull)
     return [self initWithDelegate:nil];
+    EndIgnoreClangWarning
 }
 
 - (instancetype)initWithDelegate:(id <QMUIKeyboardManagerDelegate>)delegate {
     if (self = [super init]) {
+        _debug = NO;
         _delegate = delegate;
         _delegateEnabled = YES;
         _targetResponderValues = [[NSMutableArray alloc] init];
         [self addKeyboardNotification];
         [self qmui_applyAppearance];
+        [QMUIKeyboardManager hookForFloatingKeyboard];
     }
     return self;
 }
@@ -395,21 +301,6 @@ static char kAssociatedObjectKey_KeyboardViewFrameObserver;
     return (UIResponder *)unPackageValue;
 }
 
-- (UIResponder *)firstResponderInWindows {
-    UIResponder *responder = [UIApplication.sharedApplication.keyWindow qmui_findFirstResponder];
-    if (!responder) {
-        for (UIWindow *window in UIApplication.sharedApplication.windows) {
-            if (window != UIApplication.sharedApplication.keyWindow) {
-                responder = [window qmui_findFirstResponder];
-                if (responder) {
-                    return responder;
-                }
-            }
-        }
-    }
-    return responder;
-}
-
 #pragma mark - Notification
 
 - (void)addKeyboardNotification {
@@ -442,11 +333,6 @@ static char kAssociatedObjectKey_KeyboardViewFrameObserver;
 }
 
 - (void)keyboardWillShowNotification:(NSNotification *)notification {
-    
-    if (self.debug) {
-        QMUILog(NSStringFromClass(self.class), @"keyboardWillShowNotification - %@", self);
-    }
-    
     if (![self isAppActive] || ![self isLocalKeyboard:notification]) {
         QMUILog(NSStringFromClass(self.class), @"app is not active");
         return;
@@ -456,55 +342,52 @@ static char kAssociatedObjectKey_KeyboardViewFrameObserver;
         return;
     }
     
-    QMUIKeyboardUserInfo *userInfo = [self newUserInfoWithNotification:notification];
-    self.lastUserInfo = userInfo;
+    QMUIKeyboardUserInfo *userInfo = [[QMUIKeyboardUserInfo alloc] initWithNotification:notification keyboardManager:self event:QMUIKeyboardEventWillShow];
     userInfo.targetResponder = self.currentResponder ?: nil;
+    
+    if (self.debug) {
+        QMUILog(NSStringFromClass(self.class), @"%@", userInfo);
+    }
     
     if (self.delegateEnabled && [self.delegate respondsToSelector:@selector(keyboardWillShowWithUserInfo:)]) {
         [self.delegate keyboardWillShowWithUserInfo:userInfo];
     }
-    
-    // 额外处理iPad浮动键盘
-    if (IS_IPAD) {
-        [self keyboardDidChangedFrame:[self.class keyboardView]];
-    }
 }
 
 - (void)keyboardDidShowNotification:(NSNotification *)notification {
-    
-    if (self.debug) {
-        QMUILog(NSStringFromClass(self.class), @"keyboardDidShowNotification - %@", self);
-    }
-    
     if (![self isAppActive] || ![self isLocalKeyboard:notification]) {
         QMUILog(NSStringFromClass(self.class), @"app is not active");
         return;
     }
     
-    QMUIKeyboardUserInfo *userInfo = [self newUserInfoWithNotification:notification];
-    self.lastUserInfo = userInfo;
+    QMUIKeyboardUserInfo *userInfo = [[QMUIKeyboardUserInfo alloc] initWithNotification:notification keyboardManager:self event:QMUIKeyboardEventDidShow];
     userInfo.targetResponder = self.currentResponder ?: nil;
     
-    id firstResponder = [self firstResponderInWindows];
+    id firstResponder = [QMUIKeyboardManager firstResponder];
     BOOL shouldReceiveDidShowNotification = self.targetResponderValues.count <= 0 || (firstResponder && firstResponder == self.currentResponder);
     
     if (shouldReceiveDidShowNotification) {
+        if (self.debug) {
+            QMUILog(NSStringFromClass(self.class), @"%@", userInfo);
+        }
+        
+        // iOS 26，台前调度模式，全键盘（浮动键盘反而没事），如果键盘与 App 没有重叠的区域，则键盘升起时不会触发 willShow/willChange 事件，只能自己手动模拟一下
+        if (@available(iOS 26.0, *)) {
+            if (IS_STAGE_MANAGER_IPAD && !QMUIKeyboardManager.floatingKeyboard) {
+                CGFloat height = [userInfo heightInView:UIApplication.sharedApplication.delegate.window shouldConsiderSafeAreaInsets:NO];
+                if (!height) {
+                    [self keyboardWillShowNotification:notification];
+                }
+            }
+        }
+        
         if (self.delegateEnabled && [self.delegate respondsToSelector:@selector(keyboardDidShowWithUserInfo:)]) {
             [self.delegate keyboardDidShowWithUserInfo:userInfo];
-        }
-        // 额外处理iPad浮动键盘
-        if (IS_IPAD) {
-            [self keyboardDidChangedFrame:[self.class keyboardView]];
         }
     }
 }
 
 - (void)keyboardWillHideNotification:(NSNotification *)notification {
-    
-    if (self.debug) {
-        QMUILog(NSStringFromClass(self.class), @"keyboardWillHideNotification - %@", self);
-    }
-    
     if (![self isAppActive] || ![self isLocalKeyboard:notification]) {
         QMUILog(NSStringFromClass(self.class), @"app is not active");
         return;
@@ -514,97 +397,74 @@ static char kAssociatedObjectKey_KeyboardViewFrameObserver;
         return;
     }
     
-    QMUIKeyboardUserInfo *userInfo = [self newUserInfoWithNotification:notification];
-    self.lastUserInfo = userInfo;
+    QMUIKeyboardUserInfo *userInfo = [[QMUIKeyboardUserInfo alloc] initWithNotification:notification keyboardManager:self event:QMUIKeyboardEventWillHide];
     userInfo.targetResponder = self.currentResponder ?: nil;
+    
+    if (self.debug) {
+        QMUILog(NSStringFromClass(self.class), @"%@", userInfo);
+    }
     
     if (self.delegateEnabled && [self.delegate respondsToSelector:@selector(keyboardWillHideWithUserInfo:)]) {
         [self.delegate keyboardWillHideWithUserInfo:userInfo];
     }
-    
-    // 额外处理iPad浮动键盘
-    if (IS_IPAD) {
-        [self keyboardDidChangedFrame:[self.class keyboardView]];
-    }
 }
 
 - (void)keyboardDidHideNotification:(NSNotification *)notification {
-    
-    if (self.debug) {
-        QMUILog(NSStringFromClass(self.class), @"keyboardDidHideNotification - %@", self);
-    }
-    
     if (![self isAppActive] || ![self isLocalKeyboard:notification]) {
         QMUILog(NSStringFromClass(self.class), @"app is not active");
         return;
     }
     
-    QMUIKeyboardUserInfo *userInfo = [self newUserInfoWithNotification:notification];
-    self.lastUserInfo = userInfo;
+    QMUIKeyboardUserInfo *userInfo = [[QMUIKeyboardUserInfo alloc] initWithNotification:notification keyboardManager:self event:QMUIKeyboardEventDidHide];
     userInfo.targetResponder = self.currentResponder ?: nil;
     
     if ([self shouldReceiveHideNotification]) {
+        
+        if (self.debug) {
+            QMUILog(NSStringFromClass(self.class), @"%@", userInfo);
+        }
+        
         if (self.delegateEnabled && [self.delegate respondsToSelector:@selector(keyboardDidHideWithUserInfo:)]) {
             [self.delegate keyboardDidHideWithUserInfo:userInfo];
         }
     }
     
-    if (self.currentResponder && !self.currentResponder.keyboardManager_isFirstResponder && !IS_IPAD) {
+    if (self.currentResponder && !self.currentResponder.qmuikbm_isFirstResponder && !IS_IPAD) {
         // 时机最晚，设置为 nil
         self.currentResponder = nil;
-    }
-    
-    // 额外处理iPad浮动键盘
-    if (IS_IPAD) {
-        if (self.targetResponderValues.count <= 0 || self.currentResponder) {
-            [self keyboardDidChangedFrame:[self.class keyboardView]];
-        }
     }
 }
 
 - (void)keyboardWillChangeFrameNotification:(NSNotification *)notification {
-    
-    if (self.debug) {
-        QMUILog(NSStringFromClass(self.class), @"keyboardWillChangeFrameNotification - %@", self);
-    }
-    
     if (![self isAppActive] || ![self isLocalKeyboard:notification]) {
         QMUILog(NSStringFromClass(self.class), @"app is not active");
         return;
     }
     
-    QMUIKeyboardUserInfo *userInfo = [self newUserInfoWithNotification:notification];
-    self.lastUserInfo = userInfo;
+    QMUIKeyboardUserInfo *userInfo = [[QMUIKeyboardUserInfo alloc] initWithNotification:notification keyboardManager:self event:QMUIKeyboardEventWillChange];
     
     if ([self shouldReceiveShowNotification] || [self shouldReceiveHideNotification]) {
         userInfo.targetResponder = self.currentResponder ?: nil;
     } else {
         return;
+    }
+    
+    if (self.debug) {
+        QMUILog(NSStringFromClass(self.class), @"%@", userInfo);
     }
     
     if (self.delegateEnabled && [self.delegate respondsToSelector:@selector(keyboardWillChangeFrameWithUserInfo:)]) {
         [self.delegate keyboardWillChangeFrameWithUserInfo:userInfo];
     }
-    
-    // 额外处理iPad浮动键盘
-    if (IS_IPAD) {
-        [self addFrameObserverIfNeeded];
-    }
 }
 
 - (void)keyboardDidChangeFrameNotification:(NSNotification *)notification {
-    
-    if (self.debug) {
-        QMUILog(NSStringFromClass(self.class), @"keyboardDidChangeFrameNotification - %@", self);
-    }
-    
     if (![self isAppActive] || ![self isLocalKeyboard:notification]) {
         QMUILog(NSStringFromClass(self.class), @"app is not active");
         return;
     }
     
-    QMUIKeyboardUserInfo *userInfo = [self newUserInfoWithNotification:notification];
-    self.lastUserInfo = userInfo;
+    QMUIKeyboardUserInfo *userInfo = [[QMUIKeyboardUserInfo alloc] initWithNotification:notification keyboardManager:self event:QMUIKeyboardEventDidChange];
     
     if ([self shouldReceiveShowNotification] || [self shouldReceiveHideNotification]) {
         userInfo.targetResponder = self.currentResponder ?: nil;
@@ -612,25 +472,27 @@ static char kAssociatedObjectKey_KeyboardViewFrameObserver;
         return;
     }
     
+    if (self.debug) {
+        QMUILog(NSStringFromClass(self.class), @"%@", userInfo);
+    }
+    
+    // iOS 26，台前调度模式，全键盘（浮动键盘反而没事），如果键盘与 App 没有重叠的区域，则键盘升起时不会触发 willShow/willChange 事件，只能自己手动模拟一下
+    if (@available(iOS 26.0, *)) {
+        if (IS_STAGE_MANAGER_IPAD && !QMUIKeyboardManager.floatingKeyboard) {
+            CGFloat height = [userInfo heightInView:UIApplication.sharedApplication.delegate.window shouldConsiderSafeAreaInsets:NO];
+            if (!height) {
+                [self keyboardWillChangeFrameNotification:notification];
+            }
+        }
+    }
+    
     if (self.delegateEnabled && [self.delegate respondsToSelector:@selector(keyboardDidChangeFrameWithUserInfo:)]) {
         [self.delegate keyboardDidChangeFrameWithUserInfo:userInfo];
     }
-    
-    // 额外处理iPad浮动键盘
-    if (IS_IPAD) {
-        [self keyboardDidChangedFrame:[self.class keyboardView]];
-    }
-}
-
-- (QMUIKeyboardUserInfo *)newUserInfoWithNotification:(NSNotification *)notification {
-    QMUIKeyboardUserInfo *userInfo = [[QMUIKeyboardUserInfo alloc] init];
-    userInfo.keyboardManager = self;
-    userInfo.notification = notification;
-    return userInfo;
 }
 
 - (BOOL)shouldReceiveShowNotification {
-    UIResponder *firstResponder = [self firstResponderInWindows];
+    UIResponder *firstResponder = [QMUIKeyboardManager firstResponder];
     // 如果点击了 webview 导致键盘下降，这个时候运行 shouldReceiveHideNotification 就会判断错误，所以如果发现是 nil 或是 WKContentView 则值不变
     // WKContentView
     if (!self.currentResponder || (firstResponder && ![firstResponder isKindOfClass:NSClassFromString([NSString stringWithFormat:@"%@%@", @"WK", @"ContentView"])])) {
@@ -656,386 +518,392 @@ static char kAssociatedObjectKey_KeyboardViewFrameObserver;
     }
 }
 
-#pragma mark - iPad浮动键盘
-
-- (void)addFrameObserverIfNeeded {
-    if (![self.class keyboardView]) {
-        return;
-    }
-    UIView *keyboardView = [self.class keyboardView];
-    QMUIKeyboardViewFrameObserver *observer = [QMUIKeyboardViewFrameObserver observerForView:keyboardView];
-    if (!observer) {
-        observer = [[QMUIKeyboardViewFrameObserver alloc] init];
-        observer.qmui_multipleDelegatesEnabled = YES;
-        [observer addToKeyboardView:keyboardView];
-    }
-    observer.delegate = self;
-    [self keyboardDidChangedFrame:keyboardView]; // 手动调用第一次
-}
-
-- (void)keyboardDidChangedFrame:(UIView *)keyboardView {
-    
-    if (keyboardView != [self.class keyboardView]) {
-        return;
-    }
-    
-    // 也需要判断targetResponder
-    if (![self shouldReceiveShowNotification] && ![self shouldReceiveHideNotification]) {
-        return;
-    }
-    
-    if (self.delegateEnabled && [self.delegate respondsToSelector:@selector(keyboardWillChangeFrameWithUserInfo:)]) {
-        
-        UIWindow *keyboardWindow = keyboardView.window;
-        
-        if (self.keyboardMoveBeginRect.size.width == 0 && self.keyboardMoveBeginRect.size.height == 0) {
-            // 第一次需要初始化
-            self.keyboardMoveBeginRect = CGRectMake(0, keyboardWindow.bounds.size.height, keyboardWindow.bounds.size.width, 0);
-        }
-        
-        CGRect endFrame = CGRectZero;
-        if (keyboardWindow) {
-            endFrame = [keyboardWindow convertRect:keyboardView.frame toWindow:nil];
-        } else {
-            endFrame = keyboardView.frame;
-        }
-        
-        // 自己构造一个QMUIKeyboardUserInfo，一些属性使用之前最后一个keyboardUserInfo的值
-        QMUIKeyboardUserInfo *keyboardMoveUserInfo = [[QMUIKeyboardUserInfo alloc] init];
-        keyboardMoveUserInfo.keyboardManager = self;
-        keyboardMoveUserInfo.targetResponder = self.lastUserInfo ? self.lastUserInfo.targetResponder : nil;
-        keyboardMoveUserInfo.animationDuration = self.lastUserInfo ? self.lastUserInfo.animationDuration : 0.25;
-        keyboardMoveUserInfo.animationCurve = self.lastUserInfo ? self.lastUserInfo.animationCurve : 7;
-        keyboardMoveUserInfo.animationOptions = self.lastUserInfo ? self.lastUserInfo.animationOptions : keyboardMoveUserInfo.animationCurve<<16;
-        keyboardMoveUserInfo.beginFrame = self.keyboardMoveBeginRect;
-        keyboardMoveUserInfo.endFrame = endFrame;
-        keyboardMoveUserInfo.isFloatingKeyboard = keyboardView ? CGRectGetWidth(keyboardView.bounds) < CGRectGetWidth(UIApplication.sharedApplication.delegate.window.bounds) : NO;
-        
-        if (self.debug) {
-            NSLog(@"keyboardDidMoveNotification - %@\n", self);
-        }
-        
-        [self.delegate keyboardWillChangeFrameWithUserInfo:keyboardMoveUserInfo];
-        
-        self.keyboardMoveBeginRect = endFrame;
-        
-        if (self.currentResponder) {
-            UIWindow *mainWindow = UIApplication.sharedApplication.keyWindow ?: UIApplication.sharedApplication.delegate.window;
-            if (mainWindow) {
-                CGRect keyboardRect = keyboardMoveUserInfo.endFrame;
-                CGFloat distanceFromBottom = [QMUIKeyboardManager distanceFromMinYToBottomInView:mainWindow keyboardRect:keyboardRect];
-                if (distanceFromBottom < keyboardRect.size.height) {
-                    if (!self.currentResponder.keyboardManager_isFirstResponder) {
-                        // willHide
-                        self.currentResponder = nil;
-                    }
-                } else if (distanceFromBottom > keyboardRect.size.height && !self.currentResponder.isFirstResponder) {
-                    if (!self.currentResponder.keyboardManager_isFirstResponder) {
-                        // 浮动
-                        self.currentResponder = nil;
-                    }
-                }
-            }
-        }
-        
-    }
-}
-
-#pragma mark - <QMUIKeyboardViewFrameObserverDelegate>
-
-- (void)keyboardViewFrameDidChange:(UIView *)keyboardView {
-    [self keyboardDidChangedFrame:keyboardView];
-}
-
 #pragma mark - 工具方法
 
-+ (void)animateWithAnimated:(BOOL)animated keyboardUserInfo:(QMUIKeyboardUserInfo *)keyboardUserInfo animations:(void (^)(void))animations completion:(void (^)(BOOL finished))completion {
-    if (animated) {
-        [UIView animateWithDuration:keyboardUserInfo.animationDuration delay:0 options:keyboardUserInfo.animationOptions|UIViewAnimationOptionBeginFromCurrentState animations:^{
-            if (animations) {
-                animations();
-            }
-        } completion:^(BOOL finished) {
-            if (completion) {
-                completion(finished);
-            }
-        }];
-    } else {
-        if (animations) {
-            animations();
-        }
-        if (completion) {
-            completion(YES);
-        }
-    }
-}
-
-+ (void)handleKeyboardNotificationWithUserInfo:(QMUIKeyboardUserInfo *)keyboardUserInfo showBlock:(void (^)(QMUIKeyboardUserInfo *keyboardUserInfo))showBlock hideBlock:(void (^)(QMUIKeyboardUserInfo *keyboardUserInfo))hideBlock {
-    // 专门处理 iPad Pro 在键盘完全不显示的情况（不会调用willShow，所以通过是否focus来判断）
-    // iPhoneX Max 这里键盘高度不是0，而是一个很小的值
-    if (!keyboardUserInfo.isTargetResponderFocused) {
-        // 先判断 focus，避免 frame 变化但是此时 visibleKeyboardHeight 还不是 0 导致调用了 showBlock
-        if ([QMUIKeyboardManager visibleKeyboardHeight] <= 0) {
-            if (hideBlock) {
-                hideBlock(keyboardUserInfo);
-            }
-        }
-    } else {
-        if (showBlock) {
-            showBlock(keyboardUserInfo);
-        }
-    }
-}
-
 + (CGRect)convertKeyboardRect:(CGRect)rect toView:(UIView *)view {
+    if (CGRectIsNull(rect) || CGRectIsInfinite(rect)) return rect;
+    if (!view || !view.window) return rect;
     
-    if (CGRectIsNull(rect) || CGRectIsInfinite(rect)) {
-        return rect;
-    }
-    
-    UIWindow *mainWindow = UIApplication.sharedApplication.keyWindow ?: UIApplication.sharedApplication.delegate.window;
-    if (!mainWindow) {
-        if (view) {
-            [view convertRect:rect fromView:nil];
-        } else {
-            return rect;
-        }
-    }
-    
-    rect = [mainWindow convertRect:rect fromWindow:nil];
-    if (!view) {
-        return [mainWindow convertRect:rect toWindow:nil];
-    }
-    if (view == mainWindow) {
-        return rect;
-    }
-    
-    UIWindow *toWindow = [view isKindOfClass:[UIWindow class]] ? (id)view : view.window;
-    if (!mainWindow || !toWindow) {
-        return [mainWindow convertRect:rect toView:view];
-    }
-    if (mainWindow == toWindow) {
-        return [mainWindow convertRect:rect toView:view];
-    }
-    
-    rect = [mainWindow convertRect:rect toView:mainWindow];
-    rect = [toWindow convertRect:rect fromWindow:mainWindow];
-    rect = [view convertRect:rect fromView:toWindow];
-    
-    return rect;
-}
-
-+ (CGFloat)distanceFromMinYToBottomInView:(UIView *)view keyboardRect:(CGRect)rect {
-    rect = [self convertKeyboardRect:rect toView:view];
-    CGFloat distance = CGRectGetHeight(CGRectFlatted(view.bounds)) - CGRectGetMinY(rect);
-    return distance;
+    // 多屏适配（iPhone Duo）：展开态下 mainScreen 仍是外屏，需用 view 所在 window 的 screen 换算，否则结果为 inf。
+    UIScreen *screen = view.window.windowScene.screen ?: UIScreen.mainScreen;
+    CGRect result = [view convertRect:rect fromCoordinateSpace:screen.coordinateSpace];
+    return result;
 }
 
 /**
  从所有 window 里寻找代表键盘当前布局位置的 view。
- iOS 15 及以前（包括用 Xcode 13 编译的 App 运行在 iOS 16 上的场景），键盘的 UI 层级是：
+ iOS 15 及以前，通过 UIApplicationDelegate.windows 能直接获取 UIRemoteKeyboardWindow，iOS 16 及以后，需要通过 hook 手动将 window 添加到 windows 里之后才可以。
+ 键盘的 UI 层级是：
  |- UIApplication.windows
     |- UIRemoteKeyboardWindow
         |- UIInputSetContainerView
-            |- UIInputSetHostView - 键盘及 webView 里的输入工具栏（上下键、Done键）
+            |- _UIKeyboardPopover 浮动键盘才存在
+                |-_UIPopoverView
+                    |- UIView 通过 _UIPopoverView.contentView 访问，浮动键盘时这个 view 才能代表真正的键盘尺寸（包含底部的拖拽小横条区域）
+            |- UIInputSetHostView - 键盘的完整区域，包括 webView 里的输入工具栏（上下键、Done键）
                 |- _UIKBCompatInputView - 键盘主体按键
                 |- TUISystemInputAssistantView - 键盘顶部的候选词栏、emoji 键盘顶部的搜索框
-                |- _UIRemoteKeyboardPlaceholderView - webView 里的输入工具栏的占位（实际的 view 在 UITextEffectsWindow 里）
  
- iOS 16 及以后（仅限用 Xcode 14 及以上版本编译的 App），UIApplication.windows 里已经不存在 UIRemoteKeyboardWindow 了，所以退而求其次，我们通过 UITextEffectsWindow 里的 UIInputSetHostView 来获取键盘的位置——这两个 window 在布局层面可以理解为镜像关系。
+ 但 UIRemoteKeyboardWindow 仅对 local 的键盘事件有效，如果是 iPad 同时显示多个 App（分栏或台前调度）的情况，在其他 App 升起的键盘，我们是无法获取到 UIRemoteKeyboardWindow 的，此时只能通过 UITextEffectsWindow 里的 UIInputSetHostView 来获取键盘的位置——这个 view 在布局层面可以理解为实际键盘的镜像关系。
+ 此时 iOS 18 及以前的 UI 层级如下：
  |- UIApplication.windows
     |- UITextEffectsWindow
         |- UIInputSetContainerView
-            |- UIInputSetHostView - 键盘及 webView 里的输入工具栏（上下键、Done键）
-                |- _UIRemoteKeyboardPlaceholderView - 整个键盘区域，包含顶部候选词栏、emoji 键盘顶部搜索栏（有时候不一定存在）
+            |- UIInputSetHostView - 键盘的完整区域，包括 webView 里的输入工具栏（上下键、Done键）
+                |- _UIRemoteKeyboardPlaceholderView - 整个键盘的主体区域，包含顶部候选词栏、emoji 键盘顶部搜索栏，不包含底部 safeAreaInsets 区域（有时候不一定存在）
                 |- UIWebFormAccessory - webView 里的输入工具栏的占位
                 |- TUIInputAssistantHostView - 外接键盘时可能存在，此时不一定有 placeholder
         |- UIInputSetHostView - 可能存在多个，但只有一个里面有 _UIRemoteKeyboardPlaceholderView
  
- 所以只要找到 UIInputSetHostView 即可，优先从 UIRemoteKeyboardWindow 找，不存在的话则从 UITextEffectsWindow 找。
+ iOS 26 及以后（包括 Xcode 16 编译的 App 运行在 iOS 26 上的场景）的 UI 层级如下：
+ |- UIApplication.windows
+    |- UITextEffectsWindow
+        |- UITrackingWindowView
+            |- UIKeyboardItemContainerView - 整个键盘的区域，当键盘消失时这个节点依然存在，只是内部没有 subviews
+                |- _UIRemoteKeyboardPlaceholderView - 整个键盘的区域（与旧版本不同，iOS 26 里这个 view 也包含 safeAreaInsets 区域）
+            |- UIEditingOverlayGestureView
  */
 + (UIView *)keyboardView {
-    UIView *inputSetHostView = [[UIApplication.sharedApplication.windows qmui_filterWithBlock:^BOOL(__kindof UIWindow * _Nonnull window) {
-        return [NSStringFromClass(window.class) isEqualToString:@"UIRemoteKeyboardWindow"];
-    }] qmui_compactMapWithBlock:^id _Nullable(__kindof UIWindow * _Nonnull window) {
-        return [self inputSetHostViewInWindow:window];
-    }].firstObject;
+    __block UIView *result = nil;
     
-    if (inputSetHostView) return inputSetHostView;
-    
-    inputSetHostView = [[UIApplication.sharedApplication.windows qmui_filterWithBlock:^BOOL(__kindof UIWindow * _Nonnull window) {
-        return [NSStringFromClass(window.class) isEqualToString:@"UITextEffectsWindow"];
-    }] qmui_compactMapWithBlock:^id _Nullable(__kindof UIWindow * _Nonnull window) {
-        return [self inputSetHostViewInWindow:window];
-    }].firstObject;
-    
-    return inputSetHostView;
-}
+    // 注意这里必须使用 UIApplication.windows 而不是 QMUIHelper.qmui_allWindows，因为 UIRemoteKeyboardWindow 不属于任何 windowScene.windows，需依赖下方 hookForRemoteKeyboardWindow 里对 -[UIApplication windows] 的 hook 才能获取到
+    BeginIgnoreDeprecatedWarning
+    NSArray<UIWindow *> *windows = UIApplication.sharedApplication.windows;
+    EndIgnoreDeprecatedWarning
 
-+ (UIView *)inputSetHostViewInWindow:(UIWindow *)window {
-    UIView *result = [[window.subviews qmui_firstMatchWithBlock:^BOOL(__kindof UIView * _Nonnull subview) {
-        return [NSStringFromClass(subview.class) isEqualToString:@"UIInputSetContainerView"];
-    }].subviews qmui_firstMatchWithBlock:^BOOL(__kindof UIView * _Nonnull subview) {
-        return [NSStringFromClass(subview.class) isEqualToString:@"UIInputSetHostView"] && subview.subviews.count;
+    // 优先从 remote window 找，对应 local keyboard
+    UIWindow *window = [windows qmui_firstMatchWithBlock:^BOOL(__kindof UIWindow * _Nonnull item) {
+        return [NSStringFromClass(item.class) isEqualToString:@"UIRemoteKeyboardWindow"];
+    }];
+    if (window) {
+        result = [self keyboardViewInWindow:window];
+        return result;
+    }
+    
+    // remote window 找不到了才找 textEffects，对应非 local keyboard
+    [windows enumerateObjectsUsingBlock:^(__kindof UIWindow * _Nonnull item, NSUInteger idx, BOOL * _Nonnull stop) {
+        if ([NSStringFromClass(item.class) isEqualToString:@"UITextEffectsWindow"]) {
+            UIView *view = [self keyboardViewInWindow:item];
+            if (view) {
+                result = view;
+                *stop = YES;
+            }
+        }
     }];
     return result;
 }
 
-+ (UIWindow *)keyboardWindow {
-    UIView *inputSetHostView = [self keyboardView];
-    if (inputSetHostView) return inputSetHostView.window;
-    
-    UIWindow *window = [UIApplication.sharedApplication.windows qmui_firstMatchWithBlock:^BOOL(__kindof UIWindow * _Nonnull item) {
-        return [NSStringFromClass(item.class) isEqualToString:@"UIRemoteKeyboardWindow"];
-    }];
-    if (window) {
-        return window;
+// window 有可能是 UIRemoteKeyboardWindow 或者 UITextEffectsWindow
++ (UIView *)keyboardViewInWindow:(UIWindow *)window {
+    // iOS 26 非 local keyboard 走这里
+    UIView *trackingWindowView = [window qmuikbm_subviewClassFirstMatched:@"UITrackingWindowView"];
+    UIView *itemContainerView = [trackingWindowView qmuikbm_subviewClassFirstMatched:@"UIKeyboardItemContainerView"];
+    if (itemContainerView.subviews.count > 0) {
+        return itemContainerView;
     }
     
-    window = [UIApplication.sharedApplication.windows qmui_firstMatchWithBlock:^BOOL(__kindof UIWindow * _Nonnull item) {
-        return [NSStringFromClass(item.class) isEqualToString:@"UITextEffectsWindow"];
-    }];
-    return window;
+    // iOS 18 及以前 local keyboard 走这里
+    UIView *containerView = [window qmuikbm_subviewClassFirstMatched:@"UIInputSetContainerView"];
+    UIView *popover = [[containerView qmuikbm_subviewClassFirstMatched:@"_UIKeyboardPopover"] qmuikbm_subviewClassFirstMatched:@"_UIPopoverView"];
+    if (popover) {
+        // 浮动键盘
+        if ([popover respondsToSelector:@selector(contentView)]) {
+            BeginIgnorePerformSelectorLeaksWarning
+            UIView *contentView = [popover performSelector:@selector(contentView)];
+            EndIgnorePerformSelectorLeaksWarning
+            return contentView;
+        }
+    }
+    
+    // iOS 18 及以前非 local keyboard 走这里
+    UIView *inputSetHostView = [containerView qmuikbm_subviewClassFirstMatched:@"UIInputSetHostView"];
+    return inputSetHostView;
 }
 
 + (BOOL)isKeyboardVisible {
+    CGRect keyboardRect = self.keyboardRectInScreenCoordinates;
+    if (CGRectIsEmpty(keyboardRect)) return NO;
+    return YES;
+}
+
++ (BOOL)isFloatingKeyboard {
+    CGRect keyboardRect = self.keyboardRectInScreenCoordinates;
+    if (!CGRectIsEmpty(keyboardRect)) {
+        // 多屏适配（iPhone Duo）：与键盘所在 screen 比较，而非 mainScreen。
+        UIScreen *screen = self.keyboardView.window.windowScene.screen ?: UIScreen.mainScreen;
+        BOOL result = CGRectGetWidth(keyboardRect) < CGRectGetWidth(screen.bounds);
+        return result;
+    }
+    
+    BOOL isFloatingKeyboard = NO;
+    // -[UIKeyboardImpl isFloating]
+    // 一旦键盘显示过一次，后续不管键盘显示或隐藏，都可以通过这个私有方法判断键盘是否为浮动键盘
+    Class clz = NSClassFromString([NSString qmui_stringByConcat:@"UIKeyb", @"oard", @"Impl", nil]);
+    SEL sel = NSSelectorFromString(@"isFloating");
+    NSAssert([clz respondsToSelector:sel], @"请检查 iOS 版本兼容");
+    [clz qmui_performSelector:sel withPrimitiveReturnValue:&isFloatingKeyboard];
+    return isFloatingKeyboard;
+}
+
++ (CGRect)keyboardRectInScreenCoordinates {
     UIView *keyboardView = self.keyboardView;
-    UIWindow *keyboardWindow = keyboardView.window;
-    if (!keyboardView || !keyboardWindow) {
-        return NO;
-    }
-    CGRect rect = CGRectIntersection(CGRectFlatted(keyboardWindow.bounds), CGRectFlatted(keyboardView.frame));
-    if (CGRectIsValidated(rect) && !CGRectIsEmpty(rect)) {
-        return YES;
-    }
-    return NO;
-}
-
-+ (CGRect)currentKeyboardFrame {
-    UIView *keyboardView = [self keyboardView];
     if (!keyboardView) {
-        return CGRectNull;
+        return CGRectZero;
     }
-    UIWindow *keyboardWindow = keyboardView.window;
-    if (keyboardWindow) {
-        return [keyboardWindow convertRect:CGRectFlatted(keyboardView.frame) toWindow:nil];
-    } else {
-        return CGRectFlatted(keyboardView.frame);
+    CGRect keyboardRect = [keyboardView convertRect:keyboardView.bounds toView:nil];
+    
+    // 应该用屏幕尺寸去判断，而不是用 App 当前尺寸，因为 App 可能处于分屏、台前调度等模式，这些模式下 App 窗口和键盘不一定会有坐标上的重叠，而我们这个方法语义是表达键盘是否在屏幕上可见
+    // 多屏适配（iPhone Duo）：用键盘所在 window 的 screen，展开态下 mainScreen 是外屏，会把内屏键盘裁剪错。
+    UIScreen *screen = keyboardView.window.windowScene.screen ?: UIScreen.mainScreen;
+    CGRect visibleRect = CGRectIntersection(screen.bounds, keyboardRect);
+    if (CGRectIsValidated(visibleRect) && !CGRectIsEmpty(visibleRect)) {
+        return visibleRect;
     }
+    return CGRectZero;
 }
 
-+ (CGFloat)visibleKeyboardHeight {
-    UIView *keyboardView = [self keyboardView];
-    // iPad“侧拉”模式打开的 App，App Window 和键盘 Window 尺寸不同，如果以键盘 Window 为准则会认为键盘一直在屏幕上，从而出现误判，所以这里改为用 App Window。
-    // iPhone、iPad 全屏/分屏/台前调度，都没这个问题
-//    UIWindow *keyboardWindow = keyboardView.window;
-    UIWindow *keyboardWindow = UIApplication.sharedApplication.delegate.window;
-    if (!keyboardView || !keyboardWindow) {
++ (CGFloat)heightInView:(UIView *)view {
+    if (QMUIKeyboardManager.floatingKeyboard) {
         return 0;
-    } else {
-        // 开启了系统的“设置→辅助功能→动态效果→减弱动态效果→首选交叉淡出过渡效果”后，键盘动画不再是 slide，而是 fade，此时应该用 alpha 来判断
-        // https://github.com/Tencent/QMUI_iOS/issues/1173
-        if (keyboardView.alpha <= 0) {
-            return 0;
-        }
+    }
+    CGRect rect = self.keyboardRectInScreenCoordinates;
+    if (!view) {
+        return CGRectGetHeight(rect);
+    }
+    CGRect keyboardRect = [QMUIKeyboardManager convertKeyboardRect:rect toView:view];
+    CGRect visibleRect = CGRectIntersection(view.bounds, keyboardRect);
+    if (!CGRectIsValidated(visibleRect)) {
+        return 0;
+    }
+    return CGRectGetHeight(visibleRect);
+}
+
++ (UIResponder *)firstResponder {
+    BeginIgnorePerformSelectorLeaksWarning
+    UIResponder *result = [QMUIHelper.qmui_keyWindow performSelector:NSSelectorFromString(@"firstResponder")];
+    EndIgnorePerformSelectorLeaksWarning
+    return result;
+}
+
++ (void)hookForFloatingKeyboard {
+    [QMUIHelper executeBlock:^{
+        // 系统在使用浮动键盘时，只会触发 willChangeFrame/didChangeFrame 通知，不会触发 willShow/didShow，且通知里的 frame 尺寸为0，这令业务 App 无法判断当前键盘是否正在显示，所以这里做了个补刀
+        // 注意 iPad 分屏、台前调度，可能同时显示多个 App，因此键盘通知可能是由其他 App 触发的，业务如需分辨，可通过 UIKeyboardIsLocalUserInfoKey 的值区分（系统键盘通知也是这样设定的）
+#pragma mark -[UIKeyboardSceneDelegate setInputViews:animated:]
+        // -(void)setInputViews:(UIInputViewSet *)inputViews animated:(BOOL)animated;
+        Class keyboardSceneDelegateClass = NSClassFromString([NSString qmui_stringByConcat:@"UI", @"Keyboard", @"SceneDelegate", nil]);
+        OverrideImplementation(keyboardSceneDelegateClass, NSSelectorFromString(@"setInputViews:animated:"), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+            return ^(NSObject *selfObject, id inputViews, BOOL animated) {
+                // call super
+                void (^callSuperBlock)(void) = ^void(void) {
+                    void (*originSelectorIMP)(id, SEL, id, BOOL);
+                    originSelectorIMP = (void (*)(id, SEL, id, BOOL))originalIMPProvider();
+                    originSelectorIMP(selfObject, originCMD, inputViews, animated);
+                };
+                
+                BOOL isFloatingKeyboard = QMUIKeyboardManager.floatingKeyboard;
+                if (!isFloatingKeyboard) {
+                    callSuperBlock();
+                    return;
+                }
+                
+                double duration = animated ? .25 : 0;
+
+                UIResponder *firstResponder = [QMUIKeyboardManager firstResponder];
+                BOOL isLocal = !!firstResponder;// 如果是自己 App 里的输入框升起的键盘，不管键盘是显示/隐藏，都可以拿到 firstResponder
+                NSDictionary<NSString *, id> *userInfo = @{
+                    UIKeyboardAnimationCurveUserInfoKey: @(7),
+                    UIKeyboardAnimationDurationUserInfoKey: @(0.25),
+                    UIKeyboardIsLocalUserInfoKey: @(isLocal),
+                    // 浮动键盘不应该关注键盘尺寸，业务 App 均应将其视为大小为0，所以这里干脆不传
+//                    UIKeyboardFrameBeginUserInfoKey: [NSValue valueWithCGRect:CGRectZero],
+//                    UIKeyboardFrameEndUserInfoKey: [NSValue valueWithCGRect:CGRectZero],
+                };
+                
+                // 当键盘出现时，isEmpty 为 NO，隐藏时为 YES。不管该键盘是否由当前 App 触发。但有一个例外，iOS 26 台前调度模式如果键盘与 App 没有布局上的重叠，则 isEmpty 一直为 YES，这就导致触发的事件总是视为 willHide/didHide，暂时没有什么想法可以解决。
+                // -[UIInputViewSet isEmpty]
+                SEL isEmptySEL = NSSelectorFromString(@"isEmpty");
+                NSAssert([inputViews respondsToSelector:isEmptySEL], @"请检查 iOS 版本兼容");
+                BOOL isEmpty = NO;
+                [inputViews qmui_performSelector:isEmptySEL withPrimitiveReturnValue:&isEmpty];
+                if (isEmpty) {
+                    [NSNotificationCenter.defaultCenter postNotificationName:UIKeyboardWillHideNotification object:nil userInfo:userInfo];
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(duration * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                        [NSNotificationCenter.defaultCenter postNotificationName:UIKeyboardDidHideNotification object:nil userInfo:userInfo];
+                    });
+                } else {
+                    [NSNotificationCenter.defaultCenter postNotificationName:UIKeyboardWillShowNotification object:nil userInfo:userInfo];
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(duration * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                        [NSNotificationCenter.defaultCenter postNotificationName:UIKeyboardDidShowNotification object:nil userInfo:userInfo];
+                    });
+                }
+                
+                callSuperBlock();
+            };
+        });
+    } oncePerIdentifier:@"QMUIKeyboardManager floatingKeyboard"];
+}
+
+// iOS 16 开始，无法直接从 UIApplication.windows 获取到 UIRemoteKeyboardWindow，在 iOS 26 以前我们还可以通过 UITextEffectsWindow 里的 UIInputSetHostView 来代替，但 iOS 26 之后，这种方式获取到的第三方输入法的高度是错的，所以干脆通过 hook 的方式，借助 layer 拿到 UIRemoteKeyboardWindow 的引用再手动添加到 UIApplication.windows 数组里
+static __weak UIWindow *_remoteKeyboardWindow = nil;
++ (void)hookForRemoteKeyboardWindow {
+    if (@available(iOS 16.0, *)) {
+#pragma mark - -[UIWindowLayer setHidden:]
+        OverrideImplementation(NSClassFromString([NSString qmui_stringByConcat:@"UIWindow", @"Layer", nil]), @selector(setHidden:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+            return ^(CALayer *selfObject, BOOL hidden) {
+                UIWindow *window = (UIWindow *)selfObject.delegate;
+                if ([window isKindOfClass:NSClassFromString(@"UIRemoteKeyboardWindow")]) {
+                    if (!hidden) {
+                        _remoteKeyboardWindow = window;
+                    }
+                }
+                
+                // call super
+                void (*originSelectorIMP)(id, SEL, BOOL);
+                originSelectorIMP = (void (*)(id, SEL, BOOL))originalIMPProvider();
+                originSelectorIMP(selfObject, originCMD, hidden);
+            };
+        });
         
-        CGRect keyboardFrame = [keyboardWindow qmui_convertRect:keyboardView.bounds fromView:keyboardView];
-        CGRect visibleRect = CGRectIntersection(keyboardWindow.bounds, keyboardFrame);
-        if (CGRectIsValidated(visibleRect)) {
-            return CGRectGetHeight(visibleRect);
+#pragma mark - -[UIApplication windows]
+        OverrideImplementation([UIApplication class], @selector(windows), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+            return ^NSArray *(UIApplication *selfObject) {
+                // call super
+                NSArray *(*originSelectorIMP)(id, SEL);
+                originSelectorIMP = (NSArray * (*)(id, SEL))originalIMPProvider();
+                NSArray *result = originSelectorIMP(selfObject, originCMD);
+                
+                if (_remoteKeyboardWindow) {
+                    result = [result arrayByAddingObject:_remoteKeyboardWindow];
+                }
+                return result;
+            };
+        });
+    }
+}
+
+@end
+
+
+@implementation UIResponder (QMUIKeyboardManager)
+
+QMUISynthesizeIdStrongProperty(qmui_keyboardManager, setQmui_keyboardManager)
+QMUISynthesizeBOOLProperty(qmuikbm_isFirstResponder, setQmuikbm_isFirstResponder)
+
++ (void)load {
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        OverrideImplementation([UIResponder class], @selector(becomeFirstResponder), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+            return ^BOOL(UIResponder *selfObject) {
+                selfObject.qmuikbm_isFirstResponder = YES;
+                
+                // call super
+                BOOL (*originSelectorIMP)(id, SEL);
+                originSelectorIMP = (BOOL (*)(id, SEL))originalIMPProvider();
+                BOOL result = originSelectorIMP(selfObject, originCMD);
+                
+                return result;
+            };
+        });
+        
+        OverrideImplementation([UIResponder class], @selector(resignFirstResponder), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+            return ^BOOL(UIResponder *selfObject) {
+                selfObject.qmuikbm_isFirstResponder = NO;
+                
+                // call super
+                BOOL (*originSelectorIMP)(id, SEL);
+                originSelectorIMP = (BOOL (*)(id, SEL))originalIMPProvider();
+                BOOL result = originSelectorIMP(selfObject, originCMD);
+                
+                return result;
+            };
+        });
+    });
+}
+
+static char kAssociatedObjectKey_keyboardWillShowNotificationBlock;
+- (void)setQmui_keyboardWillShowNotificationBlock:(void (^)(QMUIKeyboardUserInfo *))qmui_keyboardWillShowNotificationBlock {
+    objc_setAssociatedObject(self, &kAssociatedObjectKey_keyboardWillShowNotificationBlock, qmui_keyboardWillShowNotificationBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    if (qmui_keyboardWillShowNotificationBlock) {
+        [self qmuikbm_initKeyboardManagerIfNeeded];
+    }
+}
+
+- (void (^)(QMUIKeyboardUserInfo *))qmui_keyboardWillShowNotificationBlock {
+    return (void (^)(QMUIKeyboardUserInfo *))objc_getAssociatedObject(self, &kAssociatedObjectKey_keyboardWillShowNotificationBlock);
+}
+
+static char kAssociatedObjectKey_keyboardDidShowNotificationBlock;
+- (void)setQmui_keyboardDidShowNotificationBlock:(void (^)(QMUIKeyboardUserInfo *))qmui_keyboardDidShowNotificationBlock {
+    objc_setAssociatedObject(self, &kAssociatedObjectKey_keyboardDidShowNotificationBlock, qmui_keyboardDidShowNotificationBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    if (qmui_keyboardDidShowNotificationBlock) {
+        [self qmuikbm_initKeyboardManagerIfNeeded];
+    }
+}
+
+- (void (^)(QMUIKeyboardUserInfo *))qmui_keyboardDidShowNotificationBlock {
+    return (void (^)(QMUIKeyboardUserInfo *))objc_getAssociatedObject(self, &kAssociatedObjectKey_keyboardDidShowNotificationBlock);
+}
+
+static char kAssociatedObjectKey_keyboardWillHideNotificationBlock;
+- (void)setQmui_keyboardWillHideNotificationBlock:(void (^)(QMUIKeyboardUserInfo *))qmui_keyboardWillHideNotificationBlock {
+    objc_setAssociatedObject(self, &kAssociatedObjectKey_keyboardWillHideNotificationBlock, qmui_keyboardWillHideNotificationBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    if (qmui_keyboardWillHideNotificationBlock) {
+        [self qmuikbm_initKeyboardManagerIfNeeded];
+    }
+}
+
+- (void (^)(QMUIKeyboardUserInfo *))qmui_keyboardWillHideNotificationBlock {
+    return (void (^)(QMUIKeyboardUserInfo *))objc_getAssociatedObject(self, &kAssociatedObjectKey_keyboardWillHideNotificationBlock);
+}
+
+static char kAssociatedObjectKey_keyboardDidHideNotificationBlock;
+- (void)setQmui_keyboardDidHideNotificationBlock:(void (^)(QMUIKeyboardUserInfo *))qmui_keyboardDidHideNotificationBlock {
+    objc_setAssociatedObject(self, &kAssociatedObjectKey_keyboardDidHideNotificationBlock, qmui_keyboardDidHideNotificationBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    if (qmui_keyboardDidHideNotificationBlock) {
+        [self qmuikbm_initKeyboardManagerIfNeeded];
+    }
+}
+
+- (void (^)(QMUIKeyboardUserInfo *))qmui_keyboardDidHideNotificationBlock {
+    return (void (^)(QMUIKeyboardUserInfo *))objc_getAssociatedObject(self, &kAssociatedObjectKey_keyboardDidHideNotificationBlock);
+}
+
+static char kAssociatedObjectKey_keyboardWillChangeFrameNotificationBlock;
+- (void)setQmui_keyboardWillChangeFrameNotificationBlock:(void (^)(QMUIKeyboardUserInfo *))qmui_keyboardWillChangeFrameNotificationBlock {
+    objc_setAssociatedObject(self, &kAssociatedObjectKey_keyboardWillChangeFrameNotificationBlock, qmui_keyboardWillChangeFrameNotificationBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    if (qmui_keyboardWillChangeFrameNotificationBlock) {
+        [self qmuikbm_initKeyboardManagerIfNeeded];
+    }
+}
+
+- (void (^)(QMUIKeyboardUserInfo *))qmui_keyboardWillChangeFrameNotificationBlock {
+    return (void (^)(QMUIKeyboardUserInfo *))objc_getAssociatedObject(self, &kAssociatedObjectKey_keyboardWillChangeFrameNotificationBlock);
+}
+
+static char kAssociatedObjectKey_keyboardDidChagneFrameNotificationBlock;
+- (void)setQmui_keyboardDidChangeFrameNotificationBlock:(void (^)(QMUIKeyboardUserInfo *))qmui_keyboardDidChangeFrameNotificationBlock {
+    objc_setAssociatedObject(self, &kAssociatedObjectKey_keyboardDidChagneFrameNotificationBlock, qmui_keyboardDidChangeFrameNotificationBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    if (qmui_keyboardDidChangeFrameNotificationBlock) {
+        [self qmuikbm_initKeyboardManagerIfNeeded];
+    }
+}
+
+- (void (^)(QMUIKeyboardUserInfo *))qmui_keyboardDidChangeFrameNotificationBlock {
+    return (void (^)(QMUIKeyboardUserInfo *))objc_getAssociatedObject(self, &kAssociatedObjectKey_keyboardDidChagneFrameNotificationBlock);
+}
+
+BeginIgnoreClangWarning(-Wobjc-protocol-method-implementation)
+- (void)qmuikbm_initKeyboardManagerIfNeeded {
+    if (!self.qmui_keyboardManager) {
+        self.qmui_keyboardManager = [[QMUIKeyboardManager alloc] initWithDelegate:self];
+        if ([self conformsToProtocol:@protocol(UITextInput)]) {
+            // UITextView、UITextField
+            [self.qmui_keyboardManager addTargetResponder:self];
         }
-        return 0;
     }
 }
-
-@end
-
-#pragma mark - UITextField
-
-@interface UITextField () <QMUIKeyboardManagerDelegate>
-
-@end
-
-@implementation UITextField (QMUI_KeyboardManager)
-
-static char kAssociatedObjectKey_keyboardWillShowNotificationBlock;
-- (void)setQmui_keyboardWillShowNotificationBlock:(void (^)(QMUIKeyboardUserInfo *))qmui_keyboardWillShowNotificationBlock {
-    objc_setAssociatedObject(self, &kAssociatedObjectKey_keyboardWillShowNotificationBlock, qmui_keyboardWillShowNotificationBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
-    if (qmui_keyboardWillShowNotificationBlock) {
-        [self initKeyboardManagerIfNeeded];
-    }
-}
-
-- (void (^)(QMUIKeyboardUserInfo *))qmui_keyboardWillShowNotificationBlock {
-    return (void (^)(QMUIKeyboardUserInfo *))objc_getAssociatedObject(self, &kAssociatedObjectKey_keyboardWillShowNotificationBlock);
-}
-
-static char kAssociatedObjectKey_keyboardDidShowNotificationBlock;
-- (void)setQmui_keyboardDidShowNotificationBlock:(void (^)(QMUIKeyboardUserInfo *))qmui_keyboardDidShowNotificationBlock {
-    objc_setAssociatedObject(self, &kAssociatedObjectKey_keyboardDidShowNotificationBlock, qmui_keyboardDidShowNotificationBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
-    if (qmui_keyboardDidShowNotificationBlock) {
-        [self initKeyboardManagerIfNeeded];
-    }
-}
-
-- (void (^)(QMUIKeyboardUserInfo *))qmui_keyboardDidShowNotificationBlock {
-    return (void (^)(QMUIKeyboardUserInfo *))objc_getAssociatedObject(self, &kAssociatedObjectKey_keyboardDidShowNotificationBlock);
-}
-
-static char kAssociatedObjectKey_keyboardWillHideNotificationBlock;
-- (void)setQmui_keyboardWillHideNotificationBlock:(void (^)(QMUIKeyboardUserInfo *))qmui_keyboardWillHideNotificationBlock {
-    objc_setAssociatedObject(self, &kAssociatedObjectKey_keyboardWillHideNotificationBlock, qmui_keyboardWillHideNotificationBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
-    if (qmui_keyboardWillHideNotificationBlock) {
-        [self initKeyboardManagerIfNeeded];
-    }
-}
-
-- (void (^)(QMUIKeyboardUserInfo *))qmui_keyboardWillHideNotificationBlock {
-    return (void (^)(QMUIKeyboardUserInfo *))objc_getAssociatedObject(self, &kAssociatedObjectKey_keyboardWillHideNotificationBlock);
-}
-
-static char kAssociatedObjectKey_keyboardDidHideNotificationBlock;
-- (void)setQmui_keyboardDidHideNotificationBlock:(void (^)(QMUIKeyboardUserInfo *))qmui_keyboardDidHideNotificationBlock {
-    objc_setAssociatedObject(self, &kAssociatedObjectKey_keyboardDidHideNotificationBlock, qmui_keyboardDidHideNotificationBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
-    if (qmui_keyboardDidHideNotificationBlock) {
-        [self initKeyboardManagerIfNeeded];
-    }
-}
-
-- (void (^)(QMUIKeyboardUserInfo *))qmui_keyboardDidHideNotificationBlock {
-    return (void (^)(QMUIKeyboardUserInfo *))objc_getAssociatedObject(self, &kAssociatedObjectKey_keyboardDidHideNotificationBlock);
-}
-
-static char kAssociatedObjectKey_keyboardWillChangeFrameNotificationBlock;
-- (void)setQmui_keyboardWillChangeFrameNotificationBlock:(void (^)(QMUIKeyboardUserInfo *))qmui_keyboardWillChangeFrameNotificationBlock {
-    objc_setAssociatedObject(self, &kAssociatedObjectKey_keyboardWillChangeFrameNotificationBlock, qmui_keyboardWillChangeFrameNotificationBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
-    if (qmui_keyboardWillChangeFrameNotificationBlock) {
-        [self initKeyboardManagerIfNeeded];
-    }
-}
-
-- (void (^)(QMUIKeyboardUserInfo *))qmui_keyboardWillChangeFrameNotificationBlock {
-    return (void (^)(QMUIKeyboardUserInfo *))objc_getAssociatedObject(self, &kAssociatedObjectKey_keyboardWillChangeFrameNotificationBlock);
-}
-
-static char kAssociatedObjectKey_keyboardDidChagneFrameNotificationBlock;
-- (void)setQmui_keyboardDidChangeFrameNotificationBlock:(void (^)(QMUIKeyboardUserInfo *))qmui_keyboardDidChangeFrameNotificationBlock {
-    objc_setAssociatedObject(self, &kAssociatedObjectKey_keyboardDidChagneFrameNotificationBlock, qmui_keyboardDidChangeFrameNotificationBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
-    if (qmui_keyboardDidChangeFrameNotificationBlock) {
-        [self initKeyboardManagerIfNeeded];
-    }
-}
-
-- (void (^)(QMUIKeyboardUserInfo *))qmui_keyboardDidChangeFrameNotificationBlock {
-    return (void (^)(QMUIKeyboardUserInfo *))objc_getAssociatedObject(self, &kAssociatedObjectKey_keyboardDidChagneFrameNotificationBlock);
-}
-
-- (void)initKeyboardManagerIfNeeded {
-    if (!self.qmui_keyboardManager) {
-        self.qmui_keyboardManager = [[QMUIKeyboardManager alloc] initWithDelegate:self];
-        [self.qmui_keyboardManager addTargetResponder:self];
-    }
-}
+EndIgnoreClangWarning
 
 #pragma mark - <QMUIKeyboardManagerDelegate>
 
@@ -1077,128 +945,97 @@ static char kAssociatedObjectKey_keyboardDidChagneFrameNotificationBlock;
 
 @end
 
-#pragma mark - UITextView
+@implementation UIViewController (QMUIKeyboardManager)
 
-@interface UITextView () <QMUIKeyboardManagerDelegate>
+QMUISynthesizeBOOLProperty(qmui_keyboardVisible, setQmui_keyboardVisible)
+QMUISynthesizeCGFloatProperty(qmui_keyboardHeightInView, setQmui_keyboardHeightInView)
 
-@end
-
-@implementation UITextView (QMUI_KeyboardManager)
-
-static char kAssociatedObjectKey_keyboardWillShowNotificationBlock;
-- (void)setQmui_keyboardWillShowNotificationBlock:(void (^)(QMUIKeyboardUserInfo *))qmui_keyboardWillShowNotificationBlock {
-    objc_setAssociatedObject(self, &kAssociatedObjectKey_keyboardWillShowNotificationBlock, qmui_keyboardWillShowNotificationBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
-    if (qmui_keyboardWillShowNotificationBlock) {
-        [self initKeyboardManagerIfNeeded];
+static char kAssociatedObjectKey_keyboardShowAnimationBlock;
+- (void)setQmui_keyboardShowAnimationBlock:(void (^)(__kindof UIView * _Nonnull, QMUIKeyboardUserInfo * _Nonnull, CGFloat))qmui_keyboardShowAnimationBlock {
+    objc_setAssociatedObject(self, &kAssociatedObjectKey_keyboardShowAnimationBlock, qmui_keyboardShowAnimationBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    if (qmui_keyboardShowAnimationBlock) {
+        [self qmuikbm_initKeyboardManagerIfNeeded];
     }
 }
 
-- (void (^)(QMUIKeyboardUserInfo *))qmui_keyboardWillShowNotificationBlock {
-    return (void (^)(QMUIKeyboardUserInfo *))objc_getAssociatedObject(self, &kAssociatedObjectKey_keyboardWillShowNotificationBlock);
+- (void (^)(__kindof UIView * _Nonnull, QMUIKeyboardUserInfo * _Nonnull, CGFloat))qmui_keyboardShowAnimationBlock {
+    return (void (^)(__kindof UIView * _Nonnull, QMUIKeyboardUserInfo * _Nonnull, CGFloat))objc_getAssociatedObject(self, &kAssociatedObjectKey_keyboardShowAnimationBlock);
 }
 
-static char kAssociatedObjectKey_keyboardDidShowNotificationBlock;
-- (void)setQmui_keyboardDidShowNotificationBlock:(void (^)(QMUIKeyboardUserInfo *))qmui_keyboardDidShowNotificationBlock {
-    objc_setAssociatedObject(self, &kAssociatedObjectKey_keyboardDidShowNotificationBlock, qmui_keyboardDidShowNotificationBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
-    if (qmui_keyboardDidShowNotificationBlock) {
-        [self initKeyboardManagerIfNeeded];
+static char kAssociatedObjectKey_keyboardHideAnimationBlock;
+- (void)setQmui_keyboardHideAnimationBlock:(void (^)(__kindof UIView * _Nonnull, QMUIKeyboardUserInfo * _Nonnull, CGFloat))qmui_keyboardHideAnimationBlock {
+    objc_setAssociatedObject(self, &kAssociatedObjectKey_keyboardHideAnimationBlock, qmui_keyboardHideAnimationBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    if (qmui_keyboardHideAnimationBlock) {
+        [self qmuikbm_initKeyboardManagerIfNeeded];
     }
 }
 
-- (void (^)(QMUIKeyboardUserInfo *))qmui_keyboardDidShowNotificationBlock {
-    return (void (^)(QMUIKeyboardUserInfo *))objc_getAssociatedObject(self, &kAssociatedObjectKey_keyboardDidShowNotificationBlock);
+- (void (^)(__kindof UIView * _Nonnull, QMUIKeyboardUserInfo * _Nonnull, CGFloat))qmui_keyboardHideAnimationBlock {
+    return (void (^)(__kindof UIView * _Nonnull, QMUIKeyboardUserInfo * _Nonnull, CGFloat))objc_getAssociatedObject(self, &kAssociatedObjectKey_keyboardHideAnimationBlock);
 }
 
-static char kAssociatedObjectKey_keyboardWillHideNotificationBlock;
-- (void)setQmui_keyboardWillHideNotificationBlock:(void (^)(QMUIKeyboardUserInfo *))qmui_keyboardWillHideNotificationBlock {
-    objc_setAssociatedObject(self, &kAssociatedObjectKey_keyboardWillHideNotificationBlock, qmui_keyboardWillHideNotificationBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
-    if (qmui_keyboardWillHideNotificationBlock) {
-        [self initKeyboardManagerIfNeeded];
+- (void)qmuikbm_initKeyboardManagerIfNeeded {
+    [super qmuikbm_initKeyboardManagerIfNeeded];
+    if (self.qmui_keyboardManager) {
+        [self.class qmuikbm_hookForUIViewController];
     }
 }
 
-- (void (^)(QMUIKeyboardUserInfo *))qmui_keyboardWillHideNotificationBlock {
-    return (void (^)(QMUIKeyboardUserInfo *))objc_getAssociatedObject(self, &kAssociatedObjectKey_keyboardWillHideNotificationBlock);
-}
-
-static char kAssociatedObjectKey_keyboardDidHideNotificationBlock;
-- (void)setQmui_keyboardDidHideNotificationBlock:(void (^)(QMUIKeyboardUserInfo *))qmui_keyboardDidHideNotificationBlock {
-    objc_setAssociatedObject(self, &kAssociatedObjectKey_keyboardDidHideNotificationBlock, qmui_keyboardDidHideNotificationBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
-    if (qmui_keyboardDidHideNotificationBlock) {
-        [self initKeyboardManagerIfNeeded];
-    }
-}
-
-- (void (^)(QMUIKeyboardUserInfo *))qmui_keyboardDidHideNotificationBlock {
-    return (void (^)(QMUIKeyboardUserInfo *))objc_getAssociatedObject(self, &kAssociatedObjectKey_keyboardDidHideNotificationBlock);
-}
-
-static char kAssociatedObjectKey_keyboardWillChangeFrameNotificationBlock;
-- (void)setQmui_keyboardWillChangeFrameNotificationBlock:(void (^)(QMUIKeyboardUserInfo *))qmui_keyboardWillChangeFrameNotificationBlock {
-    objc_setAssociatedObject(self, &kAssociatedObjectKey_keyboardWillChangeFrameNotificationBlock, qmui_keyboardWillChangeFrameNotificationBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
-    if (qmui_keyboardWillChangeFrameNotificationBlock) {
-        [self initKeyboardManagerIfNeeded];
-    }
-}
-
-- (void (^)(QMUIKeyboardUserInfo *))qmui_keyboardWillChangeFrameNotificationBlock {
-    return (void (^)(QMUIKeyboardUserInfo *))objc_getAssociatedObject(self, &kAssociatedObjectKey_keyboardWillChangeFrameNotificationBlock);
-}
-
-static char kAssociatedObjectKey_keyboardDidChagneFrameNotificationBlock;
-- (void)setQmui_keyboardDidChangeFrameNotificationBlock:(void (^)(QMUIKeyboardUserInfo *))qmui_keyboardDidChangeFrameNotificationBlock {
-    objc_setAssociatedObject(self, &kAssociatedObjectKey_keyboardDidChagneFrameNotificationBlock, qmui_keyboardDidChangeFrameNotificationBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
-    if (qmui_keyboardDidChangeFrameNotificationBlock) {
-        [self initKeyboardManagerIfNeeded];
-    }
-}
-
-- (void (^)(QMUIKeyboardUserInfo *))qmui_keyboardDidChangeFrameNotificationBlock {
-    return (void (^)(QMUIKeyboardUserInfo *))objc_getAssociatedObject(self, &kAssociatedObjectKey_keyboardDidChagneFrameNotificationBlock);
-}
-
-- (void)initKeyboardManagerIfNeeded {
-    if (!self.qmui_keyboardManager) {
-        self.qmui_keyboardManager = [[QMUIKeyboardManager alloc] initWithDelegate:self];
-        [self.qmui_keyboardManager addTargetResponder:self];
-    }
-}
-
-#pragma mark - <QMUIKeyboardManagerDelegate>
-
-- (void)keyboardWillShowWithUserInfo:(QMUIKeyboardUserInfo *)keyboardUserInfo {
-    if (self.qmui_keyboardWillShowNotificationBlock) {
-        self.qmui_keyboardWillShowNotificationBlock(keyboardUserInfo);
-    }
-}
-
-- (void)keyboardWillHideWithUserInfo:(QMUIKeyboardUserInfo *)keyboardUserInfo {
-    if (self.qmui_keyboardWillHideNotificationBlock) {
-        self.qmui_keyboardWillHideNotificationBlock(keyboardUserInfo);
-    }
++ (void)qmuikbm_hookForUIViewController {
+    [QMUIHelper executeBlock:^{
+#pragma mark - -[UIViewController viewWillAppear:]
+        OverrideImplementation([UIViewController class], @selector(viewWillAppear:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+            return ^(UIViewController *selfObject, BOOL animated) {
+                
+                // call super
+                void (*originSelectorIMP)(id, SEL, BOOL);
+                originSelectorIMP = (void (*)(id, SEL, BOOL))originalIMPProvider();
+                originSelectorIMP(selfObject, originCMD, animated);
+                
+                // 在 viewWillDisappear: 里禁用，则在 viewWillAppear: 里要恢复
+                if (selfObject.qmui_keyboardManager) {
+                    selfObject.qmui_keyboardManager.delegateEnabled = YES;
+                }
+            };
+        });
+        
+#pragma mark - -[UIViewController viewWillDisappear:]
+        OverrideImplementation([UIViewController class], @selector(viewWillDisappear:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+            return ^(UIViewController *selfObject, BOOL animated) {
+                
+                // call super
+                void (*originSelectorIMP)(id, SEL, BOOL);
+                originSelectorIMP = (void (*)(id, SEL, BOOL))originalIMPProvider();
+                originSelectorIMP(selfObject, originCMD, animated);
+                
+                // 键盘升起状态下触发手势返回，要屏蔽键盘的响应，否则会看到键盘停留在原地，但界面的布局却随着手势返回的进行而往下掉
+                if (selfObject.qmui_keyboardManager) {
+                    selfObject.qmui_keyboardManager.delegateEnabled = NO;
+                }
+            };
+        });
+    } oncePerIdentifier:@"QMUIKeyboardManager hookForUIViewController"];
 }
 
 - (void)keyboardWillChangeFrameWithUserInfo:(QMUIKeyboardUserInfo *)keyboardUserInfo {
-    if (self.qmui_keyboardWillChangeFrameNotificationBlock) {
-        self.qmui_keyboardWillChangeFrameNotificationBlock(keyboardUserInfo);
-    }
-}
-
-- (void)keyboardDidShowWithUserInfo:(QMUIKeyboardUserInfo *)keyboardUserInfo {
-    if (self.qmui_keyboardDidShowNotificationBlock) {
-        self.qmui_keyboardDidShowNotificationBlock(keyboardUserInfo);
-    }
-}
-
-- (void)keyboardDidHideWithUserInfo:(QMUIKeyboardUserInfo *)keyboardUserInfo {
-    if (self.qmui_keyboardDidHideNotificationBlock) {
-        self.qmui_keyboardDidHideNotificationBlock(keyboardUserInfo);
-    }
-}
-
-- (void)keyboardDidChangeFrameWithUserInfo:(QMUIKeyboardUserInfo *)keyboardUserInfo {
-    if (self.qmui_keyboardDidChangeFrameNotificationBlock) {
-        self.qmui_keyboardDidChangeFrameNotificationBlock(keyboardUserInfo);
+    [super keyboardWillChangeFrameWithUserInfo:keyboardUserInfo];
+    if (self.qmui_keyboardShowAnimationBlock || self.qmui_keyboardHideAnimationBlock) {
+        __weak __typeof(self)weakSelf = self;
+        [keyboardUserInfo performInView:self.view animated:self.qmui_visibleState == QMUIViewControllerDidAppear showBlock:^(__kindof UIView * _Nonnull aView, QMUIKeyboardUserInfo * _Nonnull aUserInfo, CGFloat aKeyboardHeight) {
+            __strong __typeof(weakSelf)strongSelf = weakSelf;
+            strongSelf.qmui_keyboardVisible = YES;
+            strongSelf.qmui_keyboardHeightInView = aKeyboardHeight;
+            if (self.qmui_keyboardShowAnimationBlock) {
+                self.qmui_keyboardShowAnimationBlock(aView, aUserInfo, aKeyboardHeight);
+            }
+        } hideBlock:^(__kindof UIView * _Nonnull aView, QMUIKeyboardUserInfo * _Nonnull aUserInfo, CGFloat aKeyboardHeight) {
+            __strong __typeof(weakSelf)strongSelf = weakSelf;
+            strongSelf.qmui_keyboardVisible = NO;
+            strongSelf.qmui_keyboardHeightInView = 0;
+            if (self.qmui_keyboardHideAnimationBlock) {
+                self.qmui_keyboardHideAnimationBlock(aView, aUserInfo, aKeyboardHeight);
+            }
+        }];
     }
 }
 

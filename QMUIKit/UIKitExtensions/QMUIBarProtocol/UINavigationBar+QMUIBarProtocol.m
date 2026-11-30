@@ -25,6 +25,7 @@
 
 QMUISynthesizeBOOLProperty(qmuibar_hasSetEffect, setQmuibar_hasSetEffect)
 QMUISynthesizeBOOLProperty(qmuibar_hasSetEffectForegroundColor, setQmuibar_hasSetEffectForegroundColor)
+QMUISynthesizeBOOLProperty(qmuibar_hasSetEffectForegroundGradient, setQmuibar_hasSetEffectForegroundGradient)
 
 BeginIgnoreClangWarning(-Wobjc-protocol-method-implementation)
 - (void)qmuibar_updateEffect {
@@ -36,6 +37,13 @@ BeginIgnoreClangWarning(-Wobjc-protocol-method-implementation)
         }
         if (self.qmuibar_hasSetEffectForegroundColor) {
             effectView.qmui_foregroundColor = self.qmui_effectForegroundColor;
+        }
+        if (self.qmuibar_hasSetEffectForegroundGradient) {
+            // 注意顺序：渐变需要在纯色之后设置，因为 qmui_foregroundColor 的 setter 会清空渐变，而渐变的 setter 只有在 colors 非空时才会反向清空纯色
+            effectView.qmui_foregroundGradientLocations = self.qmui_effectForegroundGradientLocations;
+            effectView.qmui_foregroundGradientStartPoint = self.qmui_effectForegroundGradientStartPoint;
+            effectView.qmui_foregroundGradientEndPoint = self.qmui_effectForegroundGradientEndPoint;
+            effectView.qmui_foregroundGradientColors = self.qmui_effectForegroundGradientColors;
         }
     }];
 }
@@ -100,6 +108,7 @@ static char kAssociatedObjectKey_effect;
 }
 
 static char kAssociatedObjectKey_effectForegroundColor;
+static char kAssociatedObjectKey_effectForegroundGradientColors;
 - (void)setQmui_effectForegroundColor:(UIColor *)qmui_effectForegroundColor {
     if (qmui_effectForegroundColor) {
         [QMUIBarProtocolPrivate swizzleBarBackgroundViewIfNeeded];
@@ -108,12 +117,78 @@ static char kAssociatedObjectKey_effectForegroundColor;
     objc_setAssociatedObject(self, &kAssociatedObjectKey_effectForegroundColor, qmui_effectForegroundColor, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (valueChanged) {
         self.qmuibar_hasSetEffectForegroundColor = YES;// QMUITheme 切换时会重新赋值，所以可能出现本来就是 nil，还给它又赋值了 nil，这种场景不应该导致 hasSet 标志位改变，所以要把标志位的设置放在 if (valueChanged) 里
+        // 渐变与纯色互斥，后设置的生效，所以只要设置了纯色就把渐变数据源也清掉
+        objc_setAssociatedObject(self, &kAssociatedObjectKey_effectForegroundGradientColors, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [self qmuibar_updateEffect];
     }
 }
 
 - (UIColor *)qmui_effectForegroundColor {
     return (UIColor *)objc_getAssociatedObject(self, &kAssociatedObjectKey_effectForegroundColor);
+}
+
+- (void)setQmui_effectForegroundGradientColors:(NSArray<UIColor *> *)qmui_effectForegroundGradientColors {
+    if (qmui_effectForegroundGradientColors.count) {
+        [QMUIBarProtocolPrivate swizzleBarBackgroundViewIfNeeded];
+    }
+    BOOL valueChanged = ![self.qmui_effectForegroundGradientColors isEqual:qmui_effectForegroundGradientColors];
+    objc_setAssociatedObject(self, &kAssociatedObjectKey_effectForegroundGradientColors, qmui_effectForegroundGradientColors, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (valueChanged) {
+        self.qmuibar_hasSetEffectForegroundGradient = YES;// QMUITheme 切换时会重新赋值，所以可能出现本来就是 nil，还给它又赋值了 nil，这种场景不应该导致 hasSet 标志位改变，所以要把标志位的设置放在 if (valueChanged) 里
+        // 渐变与纯色互斥，后设置的生效，这里只清数据源，effectView 上的互斥由 UIVisualEffectView(QMUI) 内部处理
+        if (qmui_effectForegroundGradientColors.count) {
+            objc_setAssociatedObject(self, &kAssociatedObjectKey_effectForegroundColor, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        [self qmuibar_updateEffect];
+    }
+}
+
+- (NSArray<UIColor *> *)qmui_effectForegroundGradientColors {
+    return (NSArray<UIColor *> *)objc_getAssociatedObject(self, &kAssociatedObjectKey_effectForegroundGradientColors);
+}
+
+static char kAssociatedObjectKey_effectForegroundGradientLocations;
+- (void)setQmui_effectForegroundGradientLocations:(NSArray<NSNumber *> *)qmui_effectForegroundGradientLocations {
+    BOOL valueChanged = ![self.qmui_effectForegroundGradientLocations isEqual:qmui_effectForegroundGradientLocations];
+    objc_setAssociatedObject(self, &kAssociatedObjectKey_effectForegroundGradientLocations, qmui_effectForegroundGradientLocations, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (valueChanged) {
+        self.qmuibar_hasSetEffectForegroundGradient = YES;
+        [self qmuibar_updateEffect];
+    }
+}
+
+- (NSArray<NSNumber *> *)qmui_effectForegroundGradientLocations {
+    return (NSArray<NSNumber *> *)objc_getAssociatedObject(self, &kAssociatedObjectKey_effectForegroundGradientLocations);
+}
+
+static char kAssociatedObjectKey_effectForegroundGradientStartPoint;
+- (void)setQmui_effectForegroundGradientStartPoint:(CGPoint)qmui_effectForegroundGradientStartPoint {
+    BOOL valueChanged = !CGPointEqualToPoint(self.qmui_effectForegroundGradientStartPoint, qmui_effectForegroundGradientStartPoint);
+    objc_setAssociatedObject(self, &kAssociatedObjectKey_effectForegroundGradientStartPoint, [NSValue valueWithCGPoint:qmui_effectForegroundGradientStartPoint], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (valueChanged) {
+        self.qmuibar_hasSetEffectForegroundGradient = YES;
+        [self qmuibar_updateEffect];
+    }
+}
+
+- (CGPoint)qmui_effectForegroundGradientStartPoint {
+    NSValue *value = (NSValue *)objc_getAssociatedObject(self, &kAssociatedObjectKey_effectForegroundGradientStartPoint);
+    return value ? value.CGPointValue : CGPointMake(0.5, 0);
+}
+
+static char kAssociatedObjectKey_effectForegroundGradientEndPoint;
+- (void)setQmui_effectForegroundGradientEndPoint:(CGPoint)qmui_effectForegroundGradientEndPoint {
+    BOOL valueChanged = !CGPointEqualToPoint(self.qmui_effectForegroundGradientEndPoint, qmui_effectForegroundGradientEndPoint);
+    objc_setAssociatedObject(self, &kAssociatedObjectKey_effectForegroundGradientEndPoint, [NSValue valueWithCGPoint:qmui_effectForegroundGradientEndPoint], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (valueChanged) {
+        self.qmuibar_hasSetEffectForegroundGradient = YES;
+        [self qmuibar_updateEffect];
+    }
+}
+
+- (CGPoint)qmui_effectForegroundGradientEndPoint {
+    NSValue *value = (NSValue *)objc_getAssociatedObject(self, &kAssociatedObjectKey_effectForegroundGradientEndPoint);
+    return value ? value.CGPointValue : CGPointMake(0.5, 1);
 }
 
 @end

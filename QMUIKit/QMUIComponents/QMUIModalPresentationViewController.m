@@ -271,7 +271,7 @@
         
         if (self.shownInWindowMode) {
             // 恢复 keyWindow 之前做一下检查，避免这个问题 https://github.com/Tencent/QMUI_iOS/issues/90
-            if (UIApplication.sharedApplication.keyWindow == self.window) {
+            if (QMUIHelper.qmui_keyWindow == self.window) {
                 if (self.previousKeyWindow.hidden) {
                     // 保护了这个 issue 记录的情况，避免主 window 丢失 keyWindow https://github.com/Tencent/QMUI_iOS/issues/315
                     [UIApplication.sharedApplication.delegate.window makeKeyWindow];
@@ -505,9 +505,10 @@
     // makeKeyAndVisible 导致的 viewWillAppear: 必定 animated 是 NO 的，所以这里用额外的变量保存这个 animated 的值
     self.appearAnimated = animated;
     self.appearCompletionBlock = completion;
-    self.previousKeyWindow = UIApplication.sharedApplication.keyWindow;
+    self.previousKeyWindow = QMUIHelper.qmui_keyWindow;
     if (!self.window) {
         self.window = [[QMUIModalPresentationWindow alloc] init];
+        self.window.windowScene = QMUIHelper.qmui_activeWindowScene;// UIScene 生命周期下，未关联 windowScene 的 window 无法显示
         self.window.windowLevel = UIWindowLevelQMUIAlertView;
         self.window.backgroundColor = UIColorClear;// 避免横竖屏旋转时出现黑色
         [self updateWindowStatusBarCapture];
@@ -639,7 +640,21 @@
 }
 
 - (CGRect)contentViewFrameForShowing {
-    CGSize contentViewContainerSize = CGSizeMake(CGRectGetWidth(self.view.bounds) - UIEdgeInsetsGetHorizontalValue(self.contentViewMargins), CGRectGetHeight(self.view.bounds) - self.keyboardHeight - UIEdgeInsetsGetVerticalValue(self.contentViewMargins));
+    // 第一趟：按「不避让」的宽度算一次，口径与改动前完全一致，用算出的盒子判定是否伸进系统占用区
+    CGRect contentViewFrame = [self qmuimpvc_contentViewFrameWithHorizontalInsets:UIEdgeInsetsZero];
+    UIEdgeInsets horizontalInsets = [self qmuimpvc_horizontalInsetsForContentViewFrame:contentViewFrame];
+    if (UIEdgeInsetsGetHorizontalValue(horizontalInsets) <= 0) {
+        return contentViewFrame;
+    }
+    // 第二趟：盒子变窄会让内容变高（文字折行变多），必须按避让后的宽度重算一次。
+    // 第二趟的盒子一定落在横向安全区内，而系统占用区恰好在安全区之外，所以不可能再相交，不需要第三趟。
+    return [self qmuimpvc_contentViewFrameWithHorizontalInsets:horizontalInsets];
+}
+
+/// 按给定的横向额外内缩量算一次内容盒子的 frame：内缩会同时收窄可用宽度、并把居中基准移进内缩后的区间。
+/// 传 UIEdgeInsetsZero 时与改动前的计算完全等价。
+- (CGRect)qmuimpvc_contentViewFrameWithHorizontalInsets:(UIEdgeInsets)horizontalInsets {
+    CGSize contentViewContainerSize = CGSizeMake(CGRectGetWidth(self.view.bounds) - UIEdgeInsetsGetHorizontalValue(self.contentViewMargins) - UIEdgeInsetsGetHorizontalValue(horizontalInsets), CGRectGetHeight(self.view.bounds) - self.keyboardHeight - UIEdgeInsetsGetVerticalValue(self.contentViewMargins));
     CGSize contentViewLimitSize = CGSizeMake(fmin(self.maximumContentViewWidth, contentViewContainerSize.width), contentViewContainerSize.height);
     CGSize contentViewSize = CGSizeZero;
     if ([self.contentViewController respondsToSelector:@selector(preferredContentSizeInModalPresentationViewController:keyboardHeight:limitSize:)]) {
@@ -649,8 +664,50 @@
     }
     contentViewSize.width = fmin(contentViewLimitSize.width, contentViewSize.width);
     contentViewSize.height = fmin(contentViewLimitSize.height, contentViewSize.height);
-    CGRect contentViewFrame = CGRectMake(CGFloatGetCenter(contentViewContainerSize.width, contentViewSize.width) + self.contentViewMargins.left, CGFloatGetCenter(contentViewContainerSize.height, contentViewSize.height) + self.contentViewMargins.top, contentViewSize.width, contentViewSize.height);
+    CGRect contentViewFrame = CGRectMake(CGFloatGetCenter(contentViewContainerSize.width, contentViewSize.width) + self.contentViewMargins.left + horizontalInsets.left, CGFloatGetCenter(contentViewContainerSize.height, contentViewSize.height) + self.contentViewMargins.top, contentViewSize.width, contentViewSize.height);
     return contentViewFrame;
+}
+
+/**
+ iPhone Duo 竖栏避让判定，返回内容盒子还需要横向内缩多少，不需要避让时为 UIEdgeInsetsZero。
+
+ 只认「系统占用区」（摄像头 + 竖排状态栏）而不是整条竖栏：占用区由系统在 App 进程之外绘制，永远盖在浮层之上，
+ 盒子伸进去就会被物理遮挡；竖栏里的按钮列属于被浮层盖住的那个页面，浮层本来就该盖住它。所以盒子矮的时候完全不需要避让。
+ 判定用整个盒子矩形而不是只取顶边：外屏横屏把设备转 180° 时摄像头会转到下方，只看顶边会漏判。
+
+ ## 为什么只对「悬浮卡片」生效
+ 本容器的内容有两种形态，避让方式完全不同：
+   1. 悬浮卡片（如 QMUIDialogViewController、业务自定义的固定尺寸弹窗）——盒子本来就比容器窄、
+      四周留白，缩窄并移进安全区是唯一可行的避让方式，容器必须代劳；
+   2. 满屏铺满（如 QMUIAlertController 与各类 contentViewMargins 为 0 的底部 sheet）——盒子铺满容器整宽，
+      一旦缩窄就会让背景在竖栏那侧断裂、横向 scrollView 被截断在内缩边界，且盒子自身的 safeAreaInsets 会归零，
+      导致它内部已有的避让代码（如贴着 safeAreaLayoutGuide 布局的列表）全部失效。
+      这类内容应当保持满宽、由 UIKit 把横向安全区自然传播进去，自己读 safeAreaInsets 内缩，容器不插手。
+ 所以这里用「盒子宽度是否已铺满容器整宽」来区分，而不是看 contentViewMargins —— 后者会误判，例如
+ 某个弹窗的 margins 为 0，但它通过 preferredContentSizeInModalPresentationViewController:keyboardHeight:limitSize: 返回固定的 303×410，是卡片而不是满屏。
+
+ @warning 相交判定基于本方法算出的**默认居中位置**。设置了 layoutBlock 把盒子挪到别处的调用方（顶部横幅、底部 sheet 等），
+          实际位置与判定位置不一致，这里可能漏判；漏判时返回 UIEdgeInsetsZero，几何与改动前一致，不会改坏既有行为，
+          但该浮层的避让需要它自己在 layoutBlock 里负责。
+ */
+- (UIEdgeInsets)qmuimpvc_horizontalInsetsForContentViewFrame:(CGRect)contentViewFrame {
+    UIWindow *window = self.view.window ?: QMUIHelper.qmui_keyWindow;
+    CGRect occupiedRect = [QMUIHelper qmui_verticalBarSystemOccupiedRectInWindow:window];
+    if (CGRectIsNull(occupiedRect)) {
+        return UIEdgeInsetsZero;// 非竖栏场景（含 iOS 27.1 以下与所有非 Duo 机型）在这里短路，不执行任何新增计算
+    }
+    if (CGRectGetWidth(contentViewFrame) >= CGRectGetWidth(self.view.bounds) - .5) {
+        return UIEdgeInsetsZero;// 满屏铺满式内容不避让，理由见上
+    }
+    // 避让量取 window 的安全区而不是盒子自身的：盒子内缩后它自己的 safeAreaInsets 会变化，用自身值会在两种状态间反复抖动
+    UIEdgeInsets horizontalInsets = UIEdgeInsetsMake(0, window.safeAreaInsets.left, 0, window.safeAreaInsets.right);
+    if (UIEdgeInsetsGetHorizontalValue(horizontalInsets) <= 0) {
+        return UIEdgeInsetsZero;
+    }
+    if (!CGRectIntersectsRect([self.view convertRect:contentViewFrame toView:window], occupiedRect)) {
+        return UIEdgeInsetsZero;
+    }
+    return horizontalInsets;
 }
 
 - (BOOL)isShownInWindowMode {
@@ -751,7 +808,7 @@
 @implementation QMUIModalPresentationViewController (Manager)
 
 + (BOOL)isAnyModalPresentationViewControllerVisible {
-    for (UIWindow *window in UIApplication.sharedApplication.windows) {
+    for (UIWindow *window in QMUIHelper.qmui_allWindows) {
         if ([window isKindOfClass:[QMUIModalPresentationWindow class]] && !window.hidden) {
             return YES;
         }
@@ -763,7 +820,7 @@
     
     BOOL hideAllFinally = YES;
     
-    for (UIWindow *window in UIApplication.sharedApplication.windows) {
+    for (UIWindow *window in QMUIHelper.qmui_allWindows) {
         if (![window isKindOfClass:[QMUIModalPresentationWindow class]]) {
             continue;
         }

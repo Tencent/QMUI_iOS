@@ -32,7 +32,7 @@
                 
                 if ([selfObject.superview conformsToProtocol:@protocol(QMUIBarProtocol)]) {
                     id<QMUIBarProtocolPrivate> bar = (id<QMUIBarProtocolPrivate>)selfObject.superview;
-                    if (bar.qmuibar_hasSetEffect || bar.qmuibar_hasSetEffectForegroundColor) {
+                    if (bar.qmuibar_hasSetEffect || bar.qmuibar_hasSetEffectForegroundColor || bar.qmuibar_hasSetEffectForegroundGradient) {
                         [bar qmuibar_updateEffect];
                     }
                 }
@@ -51,7 +51,7 @@
                 if ([subview isMemberOfClass:UIVisualEffectView.class]
                     && [selfObject.superview conformsToProtocol:@protocol(QMUIBarProtocol)]) {
                     id<QMUIBarProtocolPrivate> bar = (id<QMUIBarProtocolPrivate>)selfObject.superview;
-                    if (bar.qmuibar_hasSetEffect || bar.qmuibar_hasSetEffectForegroundColor) {
+                    if (bar.qmuibar_hasSetEffect || bar.qmuibar_hasSetEffectForegroundColor || bar.qmuibar_hasSetEffectForegroundGradient) {
                         [bar qmuibar_updateEffect];
                     }
                 }

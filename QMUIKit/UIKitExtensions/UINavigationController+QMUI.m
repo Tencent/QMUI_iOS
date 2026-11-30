@@ -39,11 +39,15 @@ QMUISynthesizeIdStrongProperty(qmuinc_navigationActionDidChangeBlocks, setQmuinc
 QMUISynthesizeIdWeakProperty(qmui_endedTransitionTopViewController, setQmui_endedTransitionTopViewController)
 QMUISynthesizeIdWeakProperty(qmui_interactivePopGestureRecognizerDelegate, setQmui_interactivePopGestureRecognizerDelegate)
 QMUISynthesizeIdStrongProperty(qmui_interactiveGestureDelegator, setQmui_interactiveGestureDelegator)
+#ifdef IOS26_SDK_ALLOWED
+QMUISynthesizeIdWeakProperty(qmui_interactiveContentPopGestureRecognizerDelegate, setQmui_interactiveContentPopGestureRecognizerDelegate)
+#endif
 
 + (void)load {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         
+#pragma mark - -[UINavigationController initWithNibName:bundle:]
         OverrideImplementation([UINavigationController class], @selector(initWithNibName:bundle:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^UINavigationController *(UINavigationController *selfObject, NSString *firstArgv, NSBundle *secondArgv) {
                 
@@ -58,6 +62,7 @@ QMUISynthesizeIdStrongProperty(qmui_interactiveGestureDelegator, setQmui_interac
             };
         });
         
+#pragma mark - -[UINavigationController initWithCoder:]
         OverrideImplementation([UINavigationController class], @selector(initWithCoder:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^UINavigationController *(UINavigationController *selfObject, NSCoder *firstArgv) {
                 
@@ -72,6 +77,7 @@ QMUISynthesizeIdStrongProperty(qmui_interactiveGestureDelegator, setQmui_interac
             };
         });
         
+#pragma mark - -[UINavigationController initWithNavigationBarClass:toolbarClass:]
         // iOS 12 及以前，initWithNavigationBarClass:toolbarClass:、initWithRootViewController: 会调用 initWithNibName:bundle:，所以这两个方法在 iOS 12 下不需要再次调用 qmui_didInitialize 了。
         OverrideImplementation([UINavigationController class], @selector(initWithNavigationBarClass:toolbarClass:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^UINavigationController *(UINavigationController *selfObject, Class firstArgv, Class secondArgv) {
@@ -87,6 +93,7 @@ QMUISynthesizeIdStrongProperty(qmui_interactiveGestureDelegator, setQmui_interac
             };
         });
         
+#pragma mark - -[UINavigationController initWithRootViewController:]
         OverrideImplementation([UINavigationController class], @selector(initWithRootViewController:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^UINavigationController *(UINavigationController *selfObject, UIViewController *firstArgv) {
                 
@@ -101,11 +108,19 @@ QMUISynthesizeIdStrongProperty(qmui_interactiveGestureDelegator, setQmui_interac
             };
         });
         
-        
+#pragma mark - -[UINavigationController viewDidLoad]
         ExtendImplementationOfVoidMethodWithoutArguments([UINavigationController class], @selector(viewDidLoad), ^(UINavigationController *selfObject) {
             selfObject.qmui_interactivePopGestureRecognizerDelegate = selfObject.interactivePopGestureRecognizer.delegate;
             selfObject.qmui_interactiveGestureDelegator = [[_QMUINavigationInteractiveGestureDelegator alloc] initWithParentViewController:selfObject];
             selfObject.interactivePopGestureRecognizer.delegate = selfObject.qmui_interactiveGestureDelegator;
+            
+#ifdef IOS26_SDK_ALLOWED
+            if (@available(iOS 26.0, *)) {
+                selfObject.qmui_interactiveContentPopGestureRecognizerDelegate = selfObject.interactiveContentPopGestureRecognizer.delegate;
+                selfObject.interactiveContentPopGestureRecognizer.delegate = selfObject.qmui_interactiveGestureDelegator;
+            }
+#endif
+
             
             // 根据 NavBarContainerClasses 的值来决定是否应用 bar.tintColor
             // tintColor 没有被添加 UI_APPEARANCE_SELECTOR，所以没有采用 UIAppearance 的方式去实现（虽然它实际上是支持的）
@@ -143,16 +158,14 @@ QMUISynthesizeIdStrongProperty(qmui_interactiveGestureDelegator, setQmui_interac
             }
         });
         
-        OverrideImplementation(NSClassFromString([NSString qmui_stringByConcat:@"_", @"UINavigationBar", @"ContentView", nil]), NSSelectorFromString(@"__backButtonAction:"), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
-            return ^(UIView *selfObject, id firstArgv) {
+#pragma mark - -[UINavigationBar _sendNavigationPopForBackBarButtonItem:]
+        OverrideImplementation([UINavigationBar class], NSSelectorFromString([NSString qmui_stringByConcat:@"_", @"sendNavigationPop", @"ForBackBarButtonItem", @":", nil]), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+            return ^(UINavigationBar *selfObject, id firstArgv) {
                 
-                if ([selfObject.superview isKindOfClass:UINavigationBar.class]) {
-                    UINavigationBar *bar = (UINavigationBar *)selfObject.superview;
-                    if ([bar.delegate isKindOfClass:UINavigationController.class]) {
-                        UINavigationController *navController = (UINavigationController *)bar.delegate;
-                        BOOL canPopViewController = [navController canPopViewController:navController.topViewController byPopGesture:NO];
-                        if (!canPopViewController) return;
-                    }
+                if ([selfObject.delegate isKindOfClass:UINavigationController.class]) {
+                    UINavigationController *navController = (UINavigationController *)selfObject.delegate;
+                    BOOL canPopViewController = [navController canPopViewController:navController.topViewController byPopGesture:NO];
+                    if (!canPopViewController) return;
                 }
                 
                 // call super
@@ -162,6 +175,7 @@ QMUISynthesizeIdStrongProperty(qmui_interactiveGestureDelegator, setQmui_interac
             };
         });
         
+#pragma mark - -[UINavigationController navigationTransitionView:didEndTransition:fromView:toView:]
         OverrideImplementation([UINavigationController class], NSSelectorFromString(@"navigationTransitionView:didEndTransition:fromView:toView:"), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^void(UINavigationController *selfObject, UIView *transitionView, NSInteger transition, UIView *fromView, UIView *toView) {
                 
@@ -172,7 +186,7 @@ QMUISynthesizeIdStrongProperty(qmui_interactiveGestureDelegator, setQmui_interac
             };
         });
         
-#pragma mark - pushViewController:animated:
+#pragma mark - -[UINavigationController pushViewController:animated:]
         OverrideImplementation([UINavigationController class], @selector(pushViewController:animated:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^(UINavigationController *selfObject, UIViewController *viewController, BOOL animated) {
                 
@@ -231,7 +245,7 @@ QMUISynthesizeIdStrongProperty(qmui_interactiveGestureDelegator, setQmui_interac
             };
         });
         
-#pragma mark - popViewControllerAnimated:
+#pragma mark - -[UINavigationController popViewControllerAnimated:]
         OverrideImplementation([UINavigationController class], @selector(popViewControllerAnimated:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^UIViewController *(UINavigationController *selfObject, BOOL animated) {
                 
@@ -307,7 +321,7 @@ QMUISynthesizeIdStrongProperty(qmui_interactiveGestureDelegator, setQmui_interac
             };
         });
         
-#pragma mark - popToViewController:animated:
+#pragma mark - -[UINavigationController popToViewController:animated:]
         OverrideImplementation([UINavigationController class], @selector(popToViewController:animated:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^NSArray<UIViewController *> *(UINavigationController *selfObject, UIViewController *viewController, BOOL animated) {
                 
@@ -340,7 +354,7 @@ QMUISynthesizeIdStrongProperty(qmui_interactiveGestureDelegator, setQmui_interac
                 
                 NSArray<UIViewController *> *result = callSuperBlock();
                 
-                QMUIAssert(!(selfObject.isViewLoaded && selfObject.view.window) || [result isEqualToArray:disappearingViewControllers], @"UINavigationController (QMUI)", @"QMUI 计算得到的 popToViewController 结果和系统的不一致");
+                QMUIAssert(!(selfObject.isViewLoaded && selfObject.view.window) || selfObject.presentedViewController || [result isEqualToArray:disappearingViewControllers], @"UINavigationController (QMUI)", @"QMUI 计算得到的 popToViewController 结果和系统的不一致");
                 disappearingViewControllers = result ?: disappearingViewControllers;
                 
                 [selfObject setQmui_navigationAction:QMUINavigationActionDidPop animated:animated appearingViewController:appearingViewController disappearingViewControllers:disappearingViewControllers];
@@ -354,7 +368,7 @@ QMUISynthesizeIdStrongProperty(qmui_interactiveGestureDelegator, setQmui_interac
             };
         });
 
-#pragma mark - popToRootViewControllerAnimated:
+#pragma mark - -[UINavigationController popToRootViewControllerAnimated:]
         OverrideImplementation([UINavigationController class], @selector(popToRootViewControllerAnimated:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^NSArray<UIViewController *> *(UINavigationController *selfObject, BOOL animated) {
                 
@@ -385,7 +399,7 @@ QMUISynthesizeIdStrongProperty(qmui_interactiveGestureDelegator, setQmui_interac
                 
                 // UINavigationController 不可见时 return 值可能为 nil
                 // https://github.com/Tencent/QMUI_iOS/issues/1180
-                QMUIAssert(!(selfObject.isViewLoaded && selfObject.view.window) || [result isEqualToArray:disappearingViewControllers], @"UINavigationController (QMUI)", @"QMUI 计算得到的 popToRootViewController 结果和系统的不一致");
+                QMUIAssert(!(selfObject.isViewLoaded && selfObject.view.window) || selfObject.presentedViewController || [result isEqualToArray:disappearingViewControllers], @"UINavigationController (QMUI)", @"QMUI 计算得到的 popToRootViewController 结果和系统的不一致");
                 disappearingViewControllers = result ?: disappearingViewControllers;
                 
                 [selfObject setQmui_navigationAction:QMUINavigationActionDidPop animated:animated appearingViewController:appearingViewController disappearingViewControllers:disappearingViewControllers];
@@ -399,7 +413,7 @@ QMUISynthesizeIdStrongProperty(qmui_interactiveGestureDelegator, setQmui_interac
             };
         });
 
-#pragma mark - setViewControllers:animated:
+#pragma mark - -[UINavigationController setViewControllers:animated:]
         OverrideImplementation([UINavigationController class], @selector(setViewControllers:animated:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^(UINavigationController *selfObject, NSArray<UIViewController *> *viewControllers, BOOL animated) {
                 
@@ -557,7 +571,138 @@ static char kAssociatedObjectKey_navigationAction;
 
 - (BOOL)shouldForceEnableInteractivePopGestureRecognizer {
     UIViewController *viewController = [self topViewController];
-    return self.viewControllers.count > 1 && self.interactivePopGestureRecognizer.enabled && [viewController respondsToSelector:@selector(forceEnableInteractivePopGestureRecognizer)] && [viewController forceEnableInteractivePopGestureRecognizer];
+    BOOL interactivePopEnabled = self.interactivePopGestureRecognizer.enabled;
+#ifdef IOS26_SDK_ALLOWED
+    if (@available(iOS 26.0, *)) {
+        interactivePopEnabled = interactivePopEnabled || self.interactiveContentPopGestureRecognizer.enabled;
+    }
+#endif
+    return self.viewControllers.count > 1 && interactivePopEnabled && [viewController respondsToSelector:@selector(forceEnableInteractivePopGestureRecognizer)] && [viewController forceEnableInteractivePopGestureRecognizer];
+}
+
+#pragma mark - 修复不透明 navigationBar 遮挡 vc.view 的 bug
+
+/**
+ 是否处于已知会出现「不透明 navigationBar 遮挡 vc.view」的环境。
+ 
+ 实测范围（截至 2026-10）：
+ - iOS 27.1 / iPhone Duo（外屏，纵向栏生效）：复现
+ - iOS 27.1 / iPhone Duo（纵向栏被 preferredVerticalBarBehavior 关闭）：不复现
+ - iOS 27.0 / iPhone 18 Pro：不复现
+ 
+ 可见这个问题的前提是「状态栏被移出水平轴、改为纵向栏」，所以这里用「iOS 27.1 及以上 && 折叠屏设备」
+ 来限定，避免在不存在该问题的环境上白白 hook 系统方法。若后续在别的机型或版本上也复现，在这里放宽条件即可。
+ */
++ (BOOL)qmuinc_hasNavigationBarCoveringViewBug {
+    if (@available(iOS 27.1, *)) {
+        return IS_FOLDABLE_DEVICE;
+    }
+    return NO;
+}
+
+/**
+ 计算系统在「把内容往下挪开，避开不透明 navigationBar」时漏掉的那段高度。
+ 
+ UIKit 内部有两个量，它们对「状态栏还在不在顶部」的判断并不一致：
+ - navigationBar 自身的 frame.origin.y 取的是 `_statusBarHeightForCurrentInterfaceOrientation`，
+   这个值只反映硬件上顶部状态栏区域的高度，不关心状态栏此刻是否已被挪到侧边的纵向栏里，所以依然是 24；
+ - 内容的偏移量取的是 `_topBarHeight`（状态栏高度 + navigationBar 高度 = 24 + 58 = 82），
+   但当纵向栏生效、`navigationController.view.safeAreaInsets.top == 0` 时，
+   UIKit 判定「状态栏不在水平轴上」，于是把 24 从 82 里扣掉，只往下挪了 58。
+ 
+ 于是 vc.view 的顶部正好有 24pt（= 状态栏高度）被不透明的 navigationBar 盖住。
+ 
+ 这里不去判断 verticalBarEdge 等具体 trait，而是直接比较「navigationBar 的顶边」与「容器的 safeArea 顶部」：
+ - 普通 iPhone：bar.frame.origin.y == safeAreaInsets.top，差值为 0，不介入；
+ - 纵向栏生效：24 - 0 = 24，正好是被漏掉的那段；
+ - 纵向栏被关闭：24 - 82 < 0，不介入。
+ 这样无需枚举机型与姿态，也能保证在不存在该问题的环境上自动退化为无操作。
+ */
+static CGFloat qmuinc_missingTopInsetForChildViewController(UINavigationController *navigationController, UIViewController *childViewController) {
+    // 业务要求布局撑到屏幕顶部时，系统本来就不会 inset 内容，没有“漏掉”的概念
+    if (childViewController.extendedLayoutIncludesOpaqueBars) return 0;
+    if (navigationController.navigationBarHidden) return 0;
+    
+    UINavigationBar *navigationBar = navigationController.navigationBar;
+    // 半透明的 bar 不参与内容 inset 的计算，不会产生遮挡
+    if (!navigationBar || navigationBar.hidden || navigationBar.translucent) return 0;
+    // 尚未上屏时 frame 不可信，等布局稳定后系统会重新调用这些方法
+    if (!navigationBar.superview || !navigationBar.window) return 0;
+    
+    UIView *containerView = navigationController.view;
+    if (!containerView) return 0;
+    
+    CGRect navigationBarFrame = [containerView convertRect:navigationBar.frame fromView:navigationBar.superview];
+    CGFloat result = CGRectGetMinY(navigationBarFrame) - containerView.safeAreaInsets.top;
+    return MAX(result, 0);
+}
+
+/**
+ 修复纵向栏生效时，不透明的 navigationBar 会遮挡 vc.view 顶部一段（通常是状态栏高度）的 bug。
+ 
+ 需要同时修正两个方法，少改一个都会引入新的不一致：
+ - `_frameForViewController:` 决定 vc.view.frame，不改它则 view 的位置依然偏上，顶部被遮挡；
+ - `_edgeInsetsForChildViewController:insetsAreAbsolute:` 决定 vc.view.safeAreaInsets / _contentOverlayInsets，
+   系统把“漏掉”的那 24pt 塞进了这里，如果只改前者，内容会被连续避让两次，等于多让出 24pt。
+ 
+ 实测对照（iOS 27.1 / iPhone Duo 外屏，navigationBar 为不透明、frame = {0, 24, 466, 58}）：
+ - 什么都不做：view.frame.origin.y = 58，safeAreaInsets.top = 24（顶部 24pt 被 bar 盖住）
+ - 只改 `_frameForViewController:`：view.frame.origin.y = 82 正确，但 safeAreaInsets.top 仍是 24，内容又被多挤 24pt
+ - 两者都改：view.frame.origin.y = 82、safeAreaInsets.top = 0、_contentOverlayInsets.top = 0，与普通 iPhone 的语义一致
+ 
+ 由 QMUIConfiguration.shouldFixNavigationBarCoveringViewBug 的 setter 调用，只在开关打开时才安装 hook。
+ */
++ (void)qmui_fixNavigationBarCoveringViewBugIfNeeded {
+    if (![self qmuinc_hasNavigationBarCoveringViewBug]) return;
+    
+    [QMUIHelper executeBlock:^{
+#pragma mark - -[UINavigationController _frameForViewController:]
+        SEL frameSelector = NSSelectorFromString([NSString qmui_stringByConcat:@"_", @"frame", @"ForViewController", @":", nil]);
+        if ([UINavigationController instancesRespondToSelector:frameSelector]) {
+            OverrideImplementation([UINavigationController class], frameSelector, ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+                return ^CGRect(UINavigationController *selfObject, UIViewController *childViewController) {
+                    
+                    // call super
+                    CGRect (*originSelectorIMP)(id, SEL, UIViewController *);
+                    originSelectorIMP = (CGRect (*)(id, SEL, UIViewController *))originalIMPProvider();
+                    CGRect result = originSelectorIMP(selfObject, originCMD, childViewController);
+                    
+                    // hook 一旦装上就无法卸载，所以这里每次都读一遍开关，保证配置表关掉后能恢复系统行为
+                    if (!ShouldFixNavigationBarCoveringViewBug) return result;
+                    
+                    CGFloat missingTopInset = qmuinc_missingTopInsetForChildViewController(selfObject, childViewController);
+                    if (missingTopInset > 0 && missingTopInset < CGRectGetHeight(result)) {
+                        result.origin.y += missingTopInset;
+                        result.size.height -= missingTopInset;
+                    }
+                    return result;
+                };
+            });
+        }
+        
+#pragma mark - -[UINavigationController _edgeInsetsForChildViewController:insetsAreAbsolute:]
+        SEL edgeInsetsSelector = NSSelectorFromString([NSString qmui_stringByConcat:@"_", @"edgeInsets", @"ForChildViewController", @":", @"insetsAreAbsolute", @":", nil]);
+        if ([UINavigationController instancesRespondToSelector:edgeInsetsSelector]) {
+            OverrideImplementation([UINavigationController class], edgeInsetsSelector, ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+                return ^UIEdgeInsets(UINavigationController *selfObject, UIViewController *childViewController, BOOL *insetsAreAbsolute) {
+                    
+                    // call super
+                    UIEdgeInsets (*originSelectorIMP)(id, SEL, UIViewController *, BOOL *);
+                    originSelectorIMP = (UIEdgeInsets (*)(id, SEL, UIViewController *, BOOL *))originalIMPProvider();
+                    UIEdgeInsets result = originSelectorIMP(selfObject, originCMD, childViewController, insetsAreAbsolute);
+                    
+                    if (!ShouldFixNavigationBarCoveringViewBug) return result;
+                    
+                    CGFloat missingTopInset = qmuinc_missingTopInsetForChildViewController(selfObject, childViewController);
+                    if (missingTopInset > 0) {
+                        // vc.view 已经被整体往下挪了 missingTopInset，这里要把系统塞进 inset 的同一段减掉，避免重复避让
+                        result.top = MAX(0, result.top - missingTopInset);
+                    }
+                    return result;
+                };
+            });
+        }
+    } oncePerIdentifier:@"UINavigationController swizzled fixNavigationBarCoveringViewBug"];
 }
 
 @end
@@ -572,78 +717,125 @@ static char kAssociatedObjectKey_navigationAction;
     return self;
 }
 
+- (BOOL)isTargetGestureRecognizer:(UIGestureRecognizer *)gestureRecognizer {
+    BOOL isTargetGestureRecognizer = gestureRecognizer == self.parentViewController.interactivePopGestureRecognizer;
+#ifdef IOS26_SDK_ALLOWED
+    if (@available(iOS 26.0, *)) {
+        if (isTargetGestureRecognizer && self.parentViewController.interactiveContentPopGestureRecognizer.enabled) {
+            // 如果在屏幕左边缘返回，两个手势都会触发，先 interactivePopGestureRecognizer 再 interactiveContentPopGestureRecognizer，这就导致业务的回调会被执行两次，所以这里假定 interactiveContentPopGestureRecognizer.enabled 为 YES 的时候就一定会触发，所以屏蔽先触发的这一次 interactivePopGestureRecognizer，由后续的 interactiveContentPopGestureRecognizer 去询问业务。
+            return NO;
+        }
+        isTargetGestureRecognizer = isTargetGestureRecognizer || gestureRecognizer == self.parentViewController.interactiveContentPopGestureRecognizer;
+    }
+#endif
+    return isTargetGestureRecognizer;
+}
+
+- (NSObject<UIGestureRecognizerDelegate> *)originalDelegateWithGestureRecognizer:(UIGestureRecognizer *)gestureRecognizer {
+    if (gestureRecognizer == self.parentViewController.interactivePopGestureRecognizer) {
+        return self.parentViewController.qmui_interactivePopGestureRecognizerDelegate;
+    }
+#ifdef IOS26_SDK_ALLOWED
+    if (@available(iOS 26.0, *)) {
+        if (gestureRecognizer == self.parentViewController.interactiveContentPopGestureRecognizer) {
+            return self.parentViewController.qmui_interactiveContentPopGestureRecognizerDelegate;
+        }
+    }
+#endif
+    return nil;
+}
+
 #pragma mark - <UIGestureRecognizerDelegate>
 
 // iOS 13.4 开始会优先询问该方法，只有返回 YES 后才会继续后续的逻辑
 - (BOOL)_gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveEvent:(UIEvent *)event {
-    if (gestureRecognizer == self.parentViewController.interactivePopGestureRecognizer) {
-        NSObject <UIGestureRecognizerDelegate> *originGestureDelegate = self.parentViewController.qmui_interactivePopGestureRecognizerDelegate;
-        if ([originGestureDelegate respondsToSelector:_cmd]) {
-            BOOL originalValue = YES;
-            [originGestureDelegate qmui_performSelector:_cmd withPrimitiveReturnValue:&originalValue arguments:&gestureRecognizer, &event, nil];
-            if (!originalValue
-                // 在开启 forceEnableInteractivePopGestureRecognizer 的界面被 push 的过程中快速手势返回，容易导致 App 卡死
-                // https://github.com/Tencent/QMUI_iOS/issues/1498
-                && self.parentViewController.qmui_navigationAction == QMUINavigationActionUnknow
-                && [self.parentViewController shouldForceEnableInteractivePopGestureRecognizer]) {
-                return YES;
-            }
-            
-            return originalValue;
+    if (![self isTargetGestureRecognizer:gestureRecognizer]) return NO;
+    NSObject<UIGestureRecognizerDelegate> *originGestureDelegate = [self originalDelegateWithGestureRecognizer:gestureRecognizer];
+    if ([originGestureDelegate respondsToSelector:_cmd]) {
+        BOOL originalValue = YES;
+        [originGestureDelegate qmui_performSelector:_cmd withPrimitiveReturnValue:&originalValue arguments:&gestureRecognizer, &event, nil];
+        if (!originalValue
+            // 在开启 forceEnableInteractivePopGestureRecognizer 的界面被 push 的过程中快速手势返回，容易导致 App 卡死
+            // https://github.com/Tencent/QMUI_iOS/issues/1498
+            && self.parentViewController.qmui_navigationAction == QMUINavigationActionUnknow
+            && [self.parentViewController shouldForceEnableInteractivePopGestureRecognizer]) {
+            return YES;
         }
+        
+        return originalValue;
     }
     return YES;
 }
 
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer {
-    if (gestureRecognizer == self.parentViewController.interactivePopGestureRecognizer) {
-        BOOL canPopViewController = [self.parentViewController canPopViewController:self.parentViewController.topViewController byPopGesture:YES];
-        if (canPopViewController) {
-            if ([self.parentViewController.qmui_interactivePopGestureRecognizerDelegate respondsToSelector:_cmd]) {
-                BOOL result = [self.parentViewController.qmui_interactivePopGestureRecognizerDelegate gestureRecognizerShouldBegin:gestureRecognizer];
-                return result;
-            } else {
-                return NO;
-            }
+    if (![self isTargetGestureRecognizer:gestureRecognizer]) return NO;
+    BOOL canPopViewController = [self.parentViewController canPopViewController:self.parentViewController.topViewController byPopGesture:YES];
+    if (canPopViewController) {
+        NSObject<UIGestureRecognizerDelegate> *originGestureDelegate = [self originalDelegateWithGestureRecognizer:gestureRecognizer];
+        if ([originGestureDelegate respondsToSelector:_cmd]) {
+            BOOL result = [originGestureDelegate gestureRecognizerShouldBegin:gestureRecognizer];
+            return result;
         } else {
             return NO;
         }
+    } else {
+        return NO;
     }
-    return YES;
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
-    if (gestureRecognizer == self.parentViewController.interactivePopGestureRecognizer) {
-        id<UIGestureRecognizerDelegate>originGestureDelegate = self.parentViewController.qmui_interactivePopGestureRecognizerDelegate;
-        if ([originGestureDelegate respondsToSelector:_cmd]) {
-            BOOL originalValue = [originGestureDelegate gestureRecognizer:gestureRecognizer shouldReceiveTouch:touch];
-            if (!originalValue && [self.parentViewController shouldForceEnableInteractivePopGestureRecognizer]) {
-                return YES;
-            }
-            return originalValue;
+    if (![self isTargetGestureRecognizer:gestureRecognizer]) return NO;
+    NSObject<UIGestureRecognizerDelegate> *originGestureDelegate = [self originalDelegateWithGestureRecognizer:gestureRecognizer];
+    if ([originGestureDelegate respondsToSelector:_cmd]) {
+        BOOL originalValue = [originGestureDelegate gestureRecognizer:gestureRecognizer shouldReceiveTouch:touch];
+        if (!originalValue && [self.parentViewController shouldForceEnableInteractivePopGestureRecognizer]) {
+            return YES;
         }
+        return originalValue;
     }
     return YES;
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherGestureRecognizer {
-    if (gestureRecognizer == self.parentViewController.interactivePopGestureRecognizer) {
-        if ([self.parentViewController.qmui_interactivePopGestureRecognizerDelegate respondsToSelector:_cmd]) {
-            BOOL result = [self.parentViewController.qmui_interactivePopGestureRecognizerDelegate gestureRecognizer:gestureRecognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:otherGestureRecognizer];
-            return result;
-        }
+    if (![self isTargetGestureRecognizer:gestureRecognizer]) return NO;
+    NSObject<UIGestureRecognizerDelegate> *originGestureDelegate = [self originalDelegateWithGestureRecognizer:gestureRecognizer];
+    if ([originGestureDelegate respondsToSelector:_cmd]) {
+        BOOL result = [originGestureDelegate gestureRecognizer:gestureRecognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:otherGestureRecognizer];
+        return result;
     }
     return NO;
 }
 
 // 是否要gestureRecognizer检测失败了，才去检测otherGestureRecognizer
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)otherGestureRecognizer {
-    if (gestureRecognizer == self.parentViewController.interactivePopGestureRecognizer) {
-        // 如果只是实现了上面几个手势的delegate，那么返回的手势和当前界面上的scrollview或者其他存在的手势会冲突，所以如果判断是返回手势，则优先响应返回手势再响应其他手势。
-        // 不知道为什么，系统竟然没有实现这个delegate，那么它是怎么处理返回手势和其他手势的优先级的
-        return YES;
+    if (![self isTargetGestureRecognizer:gestureRecognizer]) return NO;
+    
+#ifdef IOS26_SDK_ALLOWED
+    if (@available(iOS 26.0, *)) {
+        // 仅 interactiveContentPopGestureRecognizer 需要下面的白名单，interactivePopGestureRecognizer 保持「手势返回绝对优先」的历史行为。
+        //
+        // 对 interactiveContentPopGestureRecognizer 而言，只有「需要手指持续拖动」的手势才会与手势返回竞争同一个操作，也只有它们才需要被要求等待手势返回先失败。
+        // 其余手势（点击、长按、菜单、以及系统内部用于协调的各种私有手势）与它并不竞争，交给系统默认的仲裁即可正确共存。
+        // 一旦强制它们等待，而手势返回又迟迟不 fail，这些手势就永远无法识别：
+        // iOS 26 的 interactiveContentPopGestureRecognizer 覆盖整个内容区域（含 navigationBar），手指按住不动时会一直停留在 Possible 态而不会 fail，
+        // 于是系统返回按钮的长按菜单（由 _UITouchDurationObservingGestureRecognizer 驱动，注意它并非 UILongPressGestureRecognizer 的子类）、
+        // QMUILabel 的长按复制、cell 的 context menu、输入框的长按选词及选中后拖动选区两端的操作杆、拖拽起手等全部失效。
+        // 这里用公开类做白名单判断，而不是去枚举菜单类手势的私有类名，避免 Apple 后续新增或改名时又出现遗漏。
+        //
+        // 而 interactivePopGestureRecognizer 是屏幕边缘手势，手指不在边缘时会立即 fail，不会卡住其他手势，因此历史上无条件返回 YES 并没有问题。
+        // 反过来，如果对它也套用白名单，长按、点击等手势不再让路，边缘按下后稍有停顿再滑就会被长按手势抢走而导致返回失败，起手阶段还会多出一轮仲裁等待，表现为手势返回不丝滑、偶发失效。
+        if (gestureRecognizer == self.parentViewController.interactiveContentPopGestureRecognizer) {
+            BOOL otherGestureRequiresDragging = [otherGestureRecognizer isKindOfClass:UIPanGestureRecognizer.class] || [otherGestureRecognizer isKindOfClass:UISwipeGestureRecognizer.class];
+            if (!otherGestureRequiresDragging) {
+                return NO;
+            }
+        }
     }
-    return NO;
+#endif
+    
+    // 如果只是实现了上面几个手势的delegate，那么返回的手势和当前界面上的scrollview或者其他存在的手势会冲突，所以如果判断是返回手势，则优先响应返回手势再响应其他手势。
+    // 不知道为什么，系统竟然没有实现这个delegate，那么它是怎么处理返回手势和其他手势的优先级的
+    return YES;
 }
 
 @end

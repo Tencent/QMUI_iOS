@@ -224,7 +224,7 @@ static char kAssociatedObjectKey_lineHeight;
             // 如果用户已经通过传入 NSParagraphStyle 对文字整个 range 设置了行高，则这里不应该再次调整行高
             if (NSEqualRanges(range, NSMakeRange(0, string.length))) {
                 if (style && (style.maximumLineHeight || style.minimumLineHeight)) {
-                    result = style.maximumLineHeight;
+                    result = style.minimumLineHeight;
                     *stop = YES;
                 }
             }
@@ -328,22 +328,26 @@ static char kAssociatedObjectKey_showPrincipalLines;
                 UIFont *font = label.font;
                 CGFloat maxX = CGRectGetWidth(label.bounds);
                 CGFloat maxY = CGRectGetHeight(label.bounds);
-                CGFloat descenderY = maxY + font.descender - lineOffset;
-                CGFloat xHeightY = maxY - (font.xHeight - font.descender) - lineOffset;
-                CGFloat capHeightY = maxY - (font.capHeight - font.descender) - lineOffset;
-                CGFloat lineHeightY = maxY - font.lineHeight - lineOffset;
+                CGFloat leadingMinY = maxY - font.leading - lineOffset;
+                CGFloat descenderOrBaselineMinY = leadingMinY + font.descender/*descender 是负数*/;
+                CGFloat xHeightMinY = descenderOrBaselineMinY - font.xHeight;
+                CGFloat capHeightMinY = descenderOrBaselineMinY - font.capHeight;
+                CGFloat lineHeightMinY = maxY - font.lineHeight - lineOffset;
                 
-                void (^addLineAtY)(UIBezierPath *, CGFloat) = ^void(UIBezierPath *p, CGFloat y) {
+                void (^addLineAtY)(UIBezierPath *, CGFloat, NSString *) = ^void(UIBezierPath *p, CGFloat y, NSString *name) {
                     CGFloat offset = PixelOne / 2;
                     y = flat(y) - offset;
                     [p moveToPoint:CGPointMake(0, y)];
                     [p addLineToPoint:CGPointMake(maxX, y)];
+                    NSLog(@"%@: %.2f", name, y);
                 };
                 UIBezierPath *path = [UIBezierPath bezierPath];
-                addLineAtY(path, descenderY);
-                addLineAtY(path, xHeightY);
-                addLineAtY(path, capHeightY);
-                addLineAtY(path, lineHeightY);
+                NSLog(@"==== label height: %.2f", maxY);
+                addLineAtY(path, leadingMinY, @"leading");
+                addLineAtY(path, descenderOrBaselineMinY, @"descender/baseline");
+                addLineAtY(path, xHeightMinY, @"xHeight");
+                addLineAtY(path, capHeightMinY, @"capHeight");
+                addLineAtY(path, lineHeightMinY, @"lineHeight");
                 label.qmuilb_principalLineLayer.path = path.CGPath;
             };
         }

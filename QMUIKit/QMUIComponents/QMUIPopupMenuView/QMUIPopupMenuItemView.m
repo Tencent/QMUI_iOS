@@ -24,6 +24,8 @@
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (self = [super initWithFrame:frame]) {
+        self.qmui_automaticallyAdjustTouchHighlightedInScrollView = YES;
+        
         _button = [[QMUIButton alloc] init];
         _button.userInteractionEnabled = NO;
         _button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
@@ -64,6 +66,8 @@
     }
     QMUILayouterLinearHorizontal *h = [QMUILayouterLinearHorizontal itemWithChildItems:items spacingBetweenItems:_spacingBetweenButtonAndCheck horizontal:QMUILayouterAlignmentFill vertical:QMUILayouterAlignmentCenter];
     h.margin = self.padding;
+    h.grow = 1;
+    h.shrink = QMUILayouterShrinkDefault;
     QMUILayouterLinearHorizontal *container = [QMUILayouterLinearHorizontal itemWithChildItems:@[h] spacingBetweenItems:0 horizontal:QMUILayouterAlignmentFill vertical:QMUILayouterAlignmentCenter];
     return container;
 }
@@ -166,7 +170,11 @@
 - (void)setItem:(__kindof QMUIPopupMenuItem *)item {
     _item = item;
     [self.button setImage:item.image.renderingMode == UIImageRenderingModeAutomatic ? [item.image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate] : item.image forState:UIControlStateNormal];
-    [self.button setTitle:item.title forState:UIControlStateNormal];
+    if (item.attributedTitle != nil) {
+        [self.button setAttributedTitle:item.attributedTitle forState:UIControlStateNormal];
+    } else {
+        [self.button setTitle:item.title forState:UIControlStateNormal];
+    }
     self.button.subtitle = item.subtitle;
     
     QMUIPopupMenuView *menu = item.menuView;

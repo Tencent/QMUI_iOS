@@ -95,21 +95,6 @@ QMUISynthesizeIdCopyProperty(qmui_prefersHomeIndicatorAutoHiddenBlock, setQmui_p
                         && selfObject.isViewLoaded) {
                         CGRect viewRectInTabBarController = [selfObject.view convertRect:selfObject.view.bounds toView:tabBarController.view];
 
-                        // 发现在 iOS 13.3 及以下，在 extendedLayoutIncludesOpaqueBars = YES 的情况下，理论上任何时候 vc.view 都应该撑满整个 tabBarController.view，但从没带 tabBar 的界面 pop 到带 tabBar 的界面过程中，navController.view.height 会被改得小一点，导致 safeAreaInsets.bottom 出现错误的中间值，引发 UIScrollView.contentInset 的错误变化，后续就算 contentInset 恢复正确，contentOffset 也无法恢复，所以这里直接过滤掉中间的错误值
-                        // （但无法保证每个场景下这样的值都是错的，或许某些少见的场景里，navController.view.height 就是不会铺满整个 tabBarController.view.height 呢？）
-                        // https://github.com/Tencent/QMUI_iOS/issues/934
-                        if (@available(iOS 13.4, *)) {
-                        } else {
-                            if ((
-                                 (!tabBar.translucent && selfObject.extendedLayoutIncludesOpaqueBars)
-                                 || tabBar.translucent
-                                 )
-                                && selfObject.edgesForExtendedLayout & UIRectEdgeBottom
-                                && !CGFloatEqualToFloat(CGRectGetHeight(viewRectInTabBarController), CGRectGetHeight(tabBarController.view.bounds))) {
-                                return;
-                            }
-                        }
-
                         // pop 转场动画过程中有些时候 tabBar 尚未被加到 view 层级树里，所以这里做个判断，避免出现 convertRect 警告
                         CGRect barRectInTabBarController = tabBar.window ? [tabBar convertRect:tabBar.bounds toView:tabBarController.view] : tabBar.frame;
                         CGFloat correctInsetBottom = MAX(CGRectGetMaxY(viewRectInTabBarController) - CGRectGetMinY(barRectInTabBarController), 0);
@@ -400,16 +385,23 @@ static char kAssociatedObjectKey_visibleState;
     if (!self.isViewLoaded) {
         return 0;
     }
-    if (!self.navigationController.toolbar || self.navigationController.toolbarHidden) {
+    UIToolbar *toolbar = self.navigationController.toolbar;
+    if (!toolbar || self.navigationController.toolbarHidden) {
         return 0;
     }
-    CGRect toolbarFrame = CGRectIntersection(self.view.bounds, [self.view convertRect:self.navigationController.toolbar.frame fromView:self.navigationController.toolbar.superview]);
-    
+    // iOS 27.1 起系统栏改为浮动的 SwiftUI 宿主实现，UIToolbar 不再被加入视图层级（superview 为 nil），
+    // 其 frame 为残留值，不可信；且栏可能纵向排列在屏幕侧边（iPhone Duo），不再占用底部空间。
+    // 该场景下统一返回 0，布局避让请使用 safeAreaInsets。
+    if (!toolbar.superview) {
+        return 0;
+    }
+    CGRect toolbarFrame = CGRectIntersection(self.view.bounds, [self.view convertRect:toolbar.frame fromView:toolbar.superview]);
+
     // 两个 rect 如果不存在交集，CGRectIntersection 计算结果可能为非法的 rect，所以这里做个保护
     if (!CGRectIsValidated(toolbarFrame)) {
         return 0;
     }
-    
+
     CGFloat result = CGRectGetHeight(self.view.bounds) - CGRectGetMinY(toolbarFrame);
     return result;
 }
@@ -424,14 +416,20 @@ static char kAssociatedObjectKey_visibleState;
     if (self.hidesBottomBarWhenPushed && self.navigationController.qmui_rootViewController != self) {
         return 0;
     }
-    
+
     CGRect tabBarFrame = CGRectIntersection(self.view.bounds, [self.view convertRect:self.tabBarController.tabBar.frame fromView:self.tabBarController.tabBar.superview]);
-    
+
     // 两个 rect 如果不存在交集，CGRectIntersection 计算结果可能为非法的 rect，所以这里做个保护
     if (!CGRectIsValidated(tabBarFrame)) {
         return 0;
     }
-    
+
+    // 栏纵向排列时（iPhone Duo 侧边竖栏）贴着屏幕侧边铺满高度，不占用底部空间，间距为 0。
+    // 不能用 traitCollection.verticalBarEdge 判断，它只表示系统偏好的边，不代表栏此刻真的是纵向。
+    if (CGRectGetHeight(tabBarFrame) > CGRectGetWidth(tabBarFrame)) {
+        return 0;
+    }
+
     CGFloat result = CGRectGetHeight(self.view.bounds) - CGRectGetMinY(tabBarFrame);
     return result;
 }

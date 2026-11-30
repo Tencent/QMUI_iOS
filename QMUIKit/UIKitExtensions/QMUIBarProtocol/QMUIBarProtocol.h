@@ -56,6 +56,22 @@ NS_ASSUME_NONNULL_BEGIN
  */
 @property(nullable, nonatomic, strong) UIColor *qmui_effectForegroundColor;
 
+/**
+ 磨砂的前景渐变色，用法同 UIVisualEffectView(QMUI).qmui_foregroundGradientColors。
+ 
+ 与 qmui_effectForegroundColor 互斥，后设置的生效。默认为 nil，即不使用渐变。
+ */
+@property(nullable, nonatomic, strong) NSArray<UIColor *> *qmui_effectForegroundGradientColors;
+
+/// 磨砂前景渐变的各段颜色位置，用法同 UIVisualEffectView(QMUI).qmui_foregroundGradientLocations。
+@property(nullable, nonatomic, strong) NSArray<NSNumber *> *qmui_effectForegroundGradientLocations;
+
+/// 磨砂前景渐变的起点，默认为 (0.5, 0)。
+@property(nonatomic, assign) CGPoint qmui_effectForegroundGradientStartPoint;
+
+/// 磨砂前景渐变的终点，默认为 (0.5, 1)，即垂直渐变。
+@property(nonatomic, assign) CGPoint qmui_effectForegroundGradientEndPoint;
+
 @end
 
 NS_ASSUME_NONNULL_END

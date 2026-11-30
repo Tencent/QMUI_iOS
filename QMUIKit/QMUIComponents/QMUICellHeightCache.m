@@ -398,6 +398,11 @@ QMUISynthesizeBOOLProperty(qmui_invalidateIndexPathHeightCachedAutomatically, se
     }
     UITableViewCell *cell = [self templateCellForReuseIdentifier:identifier];
     [cell prepareForReuse];
+    // 离屏 cell 未上屏，contentView 宽度不可信。测高前预先注入内容宽度，
+    // 使「读 size.width 排版」的旧用法与「读 contentView.bounds 排版」的新用法得到同一宽度（contentWidth 已扣除安全区等）。
+    CGRect contentViewBounds = cell.contentView.bounds;
+    contentViewBounds.size.width = contentWidth;
+    cell.contentView.bounds = contentViewBounds;
     if (configuration) configuration(cell);
     CGSize fitSize = CGSizeZero;
     if (cell && contentWidth > 0) {
@@ -696,6 +701,12 @@ QMUISynthesizeIdStrongProperty(qmuiCollectionCache_allIndexPathHeightCaches, set
     }
     UICollectionViewCell *cell = [self templateCellForReuseIdentifier:identifier cellClass:cellClass];
     [cell prepareForReuse];
+    // 离屏 cell 未上屏，contentView 宽度不可信。测高前预先注入宽度，兼容读 size.width 与读 contentView.bounds 两种排版方式。
+    if (itemWidth > 0) {
+        CGRect contentViewBounds = cell.contentView.bounds;
+        contentViewBounds.size.width = itemWidth;
+        cell.contentView.bounds = contentViewBounds;
+    }
     if (configuration) configuration(cell);
     CGSize fitSize = CGSizeZero;
     if (cell && itemWidth > 0) {

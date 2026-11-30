@@ -100,6 +100,11 @@ NS_ASSUME_NONNULL_BEGIN
  */
 - (void)qmui_performSelector:(SEL)selector withPrimitiveReturnValue:(nullable void *)returnValue arguments:(nullable void *)firstArgument, ...;
 
+/**
+ 通过遍历所有 Ivar 的方式找到指定名称的 Ivar，调用方可在 getterBlock 里借助 getObjectIvarValue 等系列函数去获取 Ivar 的值。
+ iOS 26 里很多对象是 SwiftUI 转的，不支持 valueForKey 方式访问 Ivar，只能用这种代替。
+ */
+- (void)qmui_getIvarWithName:(NSString *)name getterBlock:(void (^)(Ivar ivar))getterBlock;
 
 /**
  使用 block 遍历指定 class 的所有成员变量（也即 _xxx 那种），不包含 property 对应的 _property 成员变量，也不包含 superclasses 里定义的变量

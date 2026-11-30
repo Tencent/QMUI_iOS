@@ -13,7 +13,7 @@
 #ifndef QMUIKit_h
 #define QMUIKit_h
 
-static NSString * const QMUI_VERSION = @"4.8.0";
+static NSString * const QMUI_VERSION = @"None";
 
 #if __has_include("CAAnimation+QMUI.h")
 #import "CAAnimation+QMUI.h"
@@ -261,6 +261,10 @@ static NSString * const QMUI_VERSION = @"4.8.0";
 
 #if __has_include("QMUILayouter.h")
 #import "QMUILayouter.h"
+#endif
+
+#if __has_include("QMUILayouterBuilder.h")
+#import "QMUILayouterBuilder.h"
 #endif
 
 #if __has_include("QMUILayouterItem.h")

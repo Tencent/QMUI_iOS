@@ -101,6 +101,7 @@ static char kAssociatedObjectKey_badgeString;
             badgeLabel.textColor = self.qmui_badgeTextColor;
             badgeLabel.font = self.qmui_badgeFont;
             badgeLabel.contentEdgeInsets = self.qmui_badgeContentEdgeInsets;
+            badgeLabel.layer.zPosition = 999;// 很难在 view 层级上一直保证最前面，所以通过 zPosition 来兜底
             self.qmui_badgeView = badgeLabel;
         }
         if ([self.qmui_badgeView respondsToSelector:@selector(setText:)]) {
@@ -122,7 +123,9 @@ static char kAssociatedObjectKey_badgeString;
 static char kAssociatedObjectKey_badgeBackgroundColor;
 - (void)setQmui_badgeBackgroundColor:(UIColor *)qmui_badgeBackgroundColor {
     objc_setAssociatedObject(self, &kAssociatedObjectKey_badgeBackgroundColor, qmui_badgeBackgroundColor, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    self.qmui_badgeView.backgroundColor = qmui_badgeBackgroundColor;
+    if ([self.qmui_badgeView isKindOfClass:UILabel.class]) {
+        self.qmui_badgeView.backgroundColor = qmui_badgeBackgroundColor;
+    }
 }
 
 - (UIColor *)qmui_badgeBackgroundColor {
@@ -189,6 +192,9 @@ static char kAssociatedObjectKey_badgeOffsetLandscape;
 
 static char kAssociatedObjectKey_badgeView;
 - (void)setQmui_badgeView:(UIView *)qmui_badgeView {
+    BOOL valueChanged = self.qmui_badgeView != qmui_badgeView;
+    if (!valueChanged) return;
+    [self.qmui_badgeView removeFromSuperview];
     objc_setAssociatedObject(self, &kAssociatedObjectKey_badgeView, qmui_badgeView, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (qmui_badgeView) {
         [self updateLayoutSubviewsBlockIfNeeded];
@@ -216,6 +222,7 @@ static char kAssociatedObjectKey_shouldShowUpdatesIndicator;
         if (!self.qmui_updatesIndicatorView) {
             self.qmui_updatesIndicatorView = [[UIView alloc] qmui_initWithSize:self.qmui_updatesIndicatorSize];
             self.qmui_updatesIndicatorView.layer.cornerRadius = CGRectGetHeight(self.qmui_updatesIndicatorView.bounds) / 2;
+            self.qmui_updatesIndicatorView.layer.zPosition = 999;// 很难在 view 层级上一直保证最前面，所以通过 zPosition 来兜底
             self.qmui_updatesIndicatorView.backgroundColor = self.qmui_updatesIndicatorColor;
         }
         [self setNeedsUpdateIndicatorLayout];

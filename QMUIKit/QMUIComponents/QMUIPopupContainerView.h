@@ -61,6 +61,8 @@ typedef NS_ENUM(NSUInteger, QMUIPopupContainerViewLayoutAlignment) {
     CGFloat         _arrowMinX;
     CGFloat         _arrowMinY;
     BOOL            _shouldInvalidateLayout;
+    __weak UIBarItem *_sourceBarItem;
+    __weak UIView   *_sourceView;
 }
 
 @property(nonatomic, assign) BOOL debug;

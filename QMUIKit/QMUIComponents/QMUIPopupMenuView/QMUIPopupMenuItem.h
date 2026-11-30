@@ -20,6 +20,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// item 里的文字
 @property(nonatomic, copy, nullable) NSString *title;
 
+/// 若不为空，则使用attributedTitle代替title
+@property(nonatomic, copy, nullable) NSAttributedString *attributedTitle;
+
 /// item 里的第二行文字
 @property(nonatomic, copy, nullable) NSString *subtitle;
 
@@ -49,7 +52,10 @@ NS_ASSUME_NONNULL_BEGIN
                         title:(nullable NSString *)title
                      subtitle:(nullable NSString *)subtitle
                       handler:(void (^ __nullable)(__kindof QMUIPopupMenuItem *aItem, __kindof UIControl<QMUIPopupMenuItemViewProtocol> *aItemView, NSInteger section, NSInteger index))handler;
-
++ (instancetype)itemWithImage:(nullable UIImage *)image
+              attributedTitle:(nullable NSAttributedString *)attributedTitle
+                     subtitle:(nullable NSString *)subtitle
+                      handler:(void (^ __nullable)(__kindof QMUIPopupMenuItem *aItem, __kindof UIControl<QMUIPopupMenuItemViewProtocol> *aItemView, NSInteger section, NSInteger index))handler;
 @end
 
 NS_ASSUME_NONNULL_END

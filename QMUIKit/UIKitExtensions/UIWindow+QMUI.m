@@ -24,19 +24,19 @@ QMUISynthesizeBOOLProperty(qmui_capturesStatusBarAppearance, setQmui_capturesSta
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         
-        // -[UIWindow initWithFrame:]
+#pragma mark - -[UIWindow initWithFrame:]
         ExtendImplementationOfNonVoidMethodWithSingleArgument([UIWindow class], @selector(initWithFrame:), CGRect, UIWindow *, ^UIWindow *(UIWindow *selfObject, CGRect frame, UIWindow *originReturnValue) {
             selfObject.qmui_capturesStatusBarAppearance = YES;
             return originReturnValue;
         });
 
-        // -[UIWindow initWithWindowScene:]
+#pragma mark - -[UIWindow initWithWindowScene:]
         ExtendImplementationOfNonVoidMethodWithSingleArgument([UIWindow class], @selector(initWithWindowScene:), UIWindowScene *, UIWindow *, ^UIWindow *(UIWindow *selfObject, UIWindowScene *windowScene, UIWindow *originReturnValue) {
             selfObject.qmui_capturesStatusBarAppearance = YES;
             return originReturnValue;
         });
         
-        // -[UIWindow _canAffectStatusBarAppearance]
+#pragma mark - -[UIWindow _canAffectStatusBarAppearance]
         OverrideImplementation([UIWindow class], NSSelectorFromString([NSString stringWithFormat:@"_%@%@%@", @"canAffect", @"StatusBar", @"Appearance"]), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^BOOL(UIWindow *selfObject) {
                 
@@ -49,6 +49,20 @@ QMUISynthesizeBOOLProperty(qmui_capturesStatusBarAppearance, setQmui_capturesSta
                 }
                 
                 return NO;
+            };
+        });
+        
+#pragma mark - -[UIWindow description]
+        OverrideImplementation([UIWindow class], @selector(description), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+            return ^NSString *(UIWindow *selfObject) {
+                // call super
+                NSString *(*originSelectorIMP)(id, SEL);
+                originSelectorIMP = (NSString *(*)(id, SEL))originalIMPProvider();
+                NSString *result = originSelectorIMP(selfObject, originCMD);
+                
+                result = [result stringByAppendingFormat:@", level: %@, rootVc: %@", @(selfObject.windowLevel), selfObject.rootViewController];
+                
+                return result;
             };
         });
     });
@@ -98,12 +112,10 @@ static char kAssociatedObjectKey_canResignKeyWindowBlock;
                         result = selfObject.qmui_canBecomeKeyWindow;
                     }
                     
-                    BeginIgnoreDeprecatedWarning
-                    UIWindow *keyWindow = UIApplication.sharedApplication.keyWindow;
+                    UIWindow *keyWindow = selfObject.windowScene.keyWindow ?: QMUIHelper.qmui_keyWindow;
                     if (result && keyWindow && keyWindow != selfObject && keyWindow.qmui_canResignKeyWindowBlock) {
                         result = keyWindow.qmui_canResignKeyWindowBlock(keyWindow, selfObject);
                     }
-                    EndIgnoreDeprecatedWarning
                     
                     return result;
                 };
@@ -112,6 +124,7 @@ static char kAssociatedObjectKey_canResignKeyWindowBlock;
             QMUIAssert(NO, @"UIWindow (QMUI)", @"%f 不存在方法 -[UIWindow _canBecomeKeyWindow]", IOS_VERSION);
         }
         
+#pragma mark - -[UIWindow resignKeyWindow]
         OverrideImplementation([UIWindow class], @selector(resignKeyWindow), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^(UIWindow *selfObject) {
                 

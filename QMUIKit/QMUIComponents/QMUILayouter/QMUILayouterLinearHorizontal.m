@@ -49,9 +49,9 @@
 - (CGSize)sizeThatFits:(CGSize)size shouldConsiderBlock:(BOOL)shouldConsiderBlock {
     NSArray<QMUILayouterItem *> *childItems = self.visibleChildItems;
     if (!childItems.count) return self.minimumSize;
-    if (CGSizeEqualToSize(self.frame.size, size) || CGSizeIsEmpty(size)) {
-        size = CGSizeMax;
-    }
+    
+    size = CGSizeThatFitsPreprocess(size, self.frame.size);
+    
     __block CGSize contentSize = CGSizeZero;
     __block CGFloat totalShrink = QMUILayouterShrinkNever;
     __block NSMutableDictionary<NSString *, NSValue *> *cachedSize = NSMutableDictionary.new;

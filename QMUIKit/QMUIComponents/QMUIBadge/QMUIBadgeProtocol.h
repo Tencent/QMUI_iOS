@@ -30,6 +30,8 @@ NS_ASSUME_NONNULL_BEGIN
 /// @note 仅当 qmui_badgeView 为 UILabel 及其子类时才会自动设置到 qmui_badgeView 上。
 @property(nonatomic, copy, nullable) NSString *qmui_badgeString;
 
+/// 未读数的背景色
+/// @note 仅当 qmui_badgeView 为 UILabel 及其子类时才会自动设置到 qmui_badgeView 上。
 @property(nonatomic, strong, nullable) UIColor *qmui_badgeBackgroundColor;
 
 /// 未读数的文字颜色

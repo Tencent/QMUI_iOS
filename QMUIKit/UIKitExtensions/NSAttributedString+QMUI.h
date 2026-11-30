@@ -23,6 +23,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// 如果某个 NSAttributedString 是通过 +[NSAttributedString qmui_attributedStringWithImage:margins:] 创建的，则该 string 会被添加以这个 name 为 key 的 attribute，值为 NSValue 包裹的 UIEdgeInsets。
 UIKIT_EXTERN NSAttributedStringKey const QMUIImageMarginsAttributeName;
 
+/// 如果某个 NSAttributedString 是通过 +[NSAttributedString qmui_attributedStringWithImage:margins:] 创建的，则该 string 会被添加以这个 name 为 key 的 attribute，值为 NSValue 包裹的 CGRect。
+UIKIT_EXTERN NSAttributedStringKey const QMUIImageBoundsAttributeName;
+
 @interface NSAttributedString (QMUI)<QMUIStringProtocol>
 
 /**
@@ -113,7 +116,7 @@ UIKIT_EXTERN NSAttributedStringKey const QMUIImageMarginsAttributeName;
 @interface QMUIHelper (NSAttributedStringSupports)
 
 /**
- 利用 image 的 size、attributes 里的 font、lineHeight 综合计算出一个垂直方向上的偏移，令该 image 能在一段富文本里与文字垂直居中（这段富文本的 attributes 与参数 attributes 一致）
+ 利用 image 的 size、attributes 里的 font  综合计算出一个垂直方向上的偏移，令该 image 能在一段富文本里与文字垂直居中（这段富文本的 attributes 与参数 attributes 一致）
  @param image 富文本里的 image
  @param attributes 整段富文本的 attributes
  @return image 的垂直偏移，正值表示向下，负值表示向上。可以将这个值作为 -[NSAttributedString qmui_attributedStringWithImage:margins:] 里的参数 margins.top 的值

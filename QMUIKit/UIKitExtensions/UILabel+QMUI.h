@@ -53,7 +53,7 @@ extern const CGFloat QMUILineHeightIdentity;
  *
  *  Getter 获取整段文字的行高
  *  @note 如果通过 setQmui_lineHeight 设置行高，会优先返回该值。
- *  @note 如果通过 NSParagraphStyleAttributeName 设置了行高，同时 range 是整段文字，则会返回 paraStyle.maximumLineHeight。
+ *  @note 如果通过 NSParagraphStyleAttributeName 设置了行高，同时 range 是整段文字，则会返回 paraStyle.minimumLineHeight。
  *  @note 如果通过 setText 设置文本，会返回 font.lineHeight。
  *  @warning 除上述情况外，计算的数值都可能不准确，会返回 0。
  *

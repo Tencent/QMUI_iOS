@@ -27,7 +27,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, copy, nullable) void (^qmui_doubleTapBlock)(UITabBarItem *tabBarItem, NSInteger index);
 
 /**
- * 获取一个UITabBarItem内显示图标的UIImageView，如果找不到则返回nil
+ * 获取一个UITabBarItem内显示图标的UIImageView，如果找不到则返回nil。当 UITabBarItem 被添加到 UITabBar 上之后就有值。
  */
 - (nullable UIImageView *)qmui_imageView;
 + (nullable UIImageView *)qmui_imageViewInTabBarButton:(nullable UIView *)tabBarButton;

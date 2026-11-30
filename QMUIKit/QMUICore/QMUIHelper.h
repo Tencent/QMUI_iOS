@@ -71,21 +71,21 @@ NS_ASSUME_NONNULL_BEGIN
  * 判断当前 App 里的键盘是否升起，默认为 NO
  * Returns the visibility of the keybord. Default value is NO.
  */
-+ (BOOL)isKeyboardVisible;
++ (BOOL)isKeyboardVisible DEPRECATED_MSG_ATTRIBUTE("对 iPad 浮动键盘的兼容不准确，请改为用 QMUIKeyboardManager");
 
 /**
  * 记录上一次键盘显示时的高度（基于整个 App 所在的 window 的坐标系），注意使用前用 `isKeyboardVisible` 判断键盘是否显示，因为即便是键盘被隐藏的情况下，调用 `lastKeyboardHeightInApplicationWindowWhenVisible` 也会得到高度值。
  */
-+ (CGFloat)lastKeyboardHeightInApplicationWindowWhenVisible;
++ (CGFloat)lastKeyboardHeightInApplicationWindowWhenVisible DEPRECATED_MSG_ATTRIBUTE("对 iPad 浮动键盘的兼容不准确，请改为用 QMUIKeyboardManager");
 
 /**
  * 获取当前键盘frame相关
- * @warning 注意iOS8以下的系统在横屏时得到的rect，宽度和高度相反了，所以不建议直接通过这个方法获取高度，而是使用<code>keyboardHeightWithNotification:inView:</code>，因为在后者的实现里会将键盘的rect转换坐标系，转换过程就会处理横竖屏旋转问题。
+ * @warning 不建议直接通过这个方法获取高度，而是使用<code>keyboardHeightWithNotification:inView:</code>，因为在后者的实现里会将键盘的rect转换坐标系，转换过程就会处理横竖屏旋转问题。
  */
-+ (CGRect)keyboardRectWithNotification:(nullable NSNotification *)notification;
++ (CGRect)keyboardRectWithNotification:(nullable NSNotification *)notification DEPRECATED_MSG_ATTRIBUTE("对 iPad 浮动键盘的兼容不准确，请改为用 QMUIKeyboardManager");
 
 /// 获取当前键盘的高度，注意高度可能为0（例如第三方键盘会发出两次notification，其中第一次的高度就为0）
-+ (CGFloat)keyboardHeightWithNotification:(nullable NSNotification *)notification;
++ (CGFloat)keyboardHeightWithNotification:(nullable NSNotification *)notification DEPRECATED_MSG_ATTRIBUTE("对 iPad 浮动键盘的兼容不准确，请改为用 QMUIKeyboardManager");
 
 /**
  * 获取当前键盘在屏幕上的可见高度，注意外接键盘（iPad那种）时，[QMUIHelper keyboardRectWithNotification]得到的键盘rect里有一部分是超出屏幕，不可见的，如果直接拿rect的高度来计算就会与意图相悖。
@@ -94,16 +94,16 @@ NS_ASSUME_NONNULL_BEGIN
  * @warning 如果view.window为空（当前View尚不可见），则会使用App默认的UIWindow来做坐标转换，可能会导致一些计算错误
  * @return 键盘在view里的可视高度
  */
-+ (CGFloat)keyboardHeightWithNotification:(nullable NSNotification *)notification inView:(nullable UIView *)view;
++ (CGFloat)keyboardHeightWithNotification:(nullable NSNotification *)notification inView:(nullable UIView *)view DEPRECATED_MSG_ATTRIBUTE("对 iPad 浮动键盘的兼容不准确，请改为用 QMUIKeyboardManager");
 
 /// 获取键盘显示/隐藏的动画时长，注意返回值可能为0
-+ (NSTimeInterval)keyboardAnimationDurationWithNotification:(nullable NSNotification *)notification;
++ (NSTimeInterval)keyboardAnimationDurationWithNotification:(nullable NSNotification *)notification DEPRECATED_MSG_ATTRIBUTE("对 iPad 浮动键盘的兼容不准确，请改为用 QMUIKeyboardManager");
 
 /// 获取键盘显示/隐藏的动画时间函数
-+ (UIViewAnimationCurve)keyboardAnimationCurveWithNotification:(nullable NSNotification *)notification;
++ (UIViewAnimationCurve)keyboardAnimationCurveWithNotification:(nullable NSNotification *)notification DEPRECATED_MSG_ATTRIBUTE("对 iPad 浮动键盘的兼容不准确，请改为用 QMUIKeyboardManager");
 
 /// 获取键盘显示/隐藏的动画时间函数
-+ (UIViewAnimationOptions)keyboardAnimationOptionsWithNotification:(nullable NSNotification *)notification;
++ (UIViewAnimationOptions)keyboardAnimationOptionsWithNotification:(nullable NSNotification *)notification DEPRECATED_MSG_ATTRIBUTE("对 iPad 浮动键盘的兼容不准确，请改为用 QMUIKeyboardManager");
 @end
 
 
@@ -113,7 +113,7 @@ NS_ASSUME_NONNULL_BEGIN
  *  听筒和扬声器的切换
  *
  *  @param speaker   是否转为扬声器，NO则听筒
- *  @param temporary 决定使用kAudioSessionProperty_OverrideAudioRoute还是kAudioSessionProperty_OverrideCategoryDefaultToSpeaker，两者的区别请查看本组的博客文章:http://km.oa.com/group/gyui/articles/show/235957
+ *  @param temporary YES 则使用 -[AVAudioSession overrideOutputAudioPort:error:]，仅临时生效，音频路由发生变化（例如插拔耳机、被中断）后会失效；NO 则通过 AVAudioSessionCategoryOptionDefaultToSpeaker 修改 category 的默认输出，持续生效
  */
 + (void)redirectAudioRouteWithSpeaker:(BOOL)speaker temporary:(BOOL)temporary;
 
@@ -175,6 +175,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// iPhone XS Max / 11 Pro Max
 @property(class, nonatomic, readonly) BOOL is65InchScreen;
 
+/// iPhone Air
+@property(class, nonatomic, readonly) BOOL is65InchScreenAndAir;
+
 /// iPhone 16 Pro
 @property(class, nonatomic, readonly) BOOL is63InchScreen;
 
@@ -209,6 +212,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property(class, nonatomic, readonly) CGSize screenSizeFor67InchAndiPhone14Later;
 @property(class, nonatomic, readonly) CGSize screenSizeFor67Inch;
 @property(class, nonatomic, readonly) CGSize screenSizeFor65Inch;
+@property(class, nonatomic, readonly) CGSize screenSizeFor65InchAndAir;
 @property(class, nonatomic, readonly) CGSize screenSizeFor63Inch;
 @property(class, nonatomic, readonly) CGSize screenSizeFor61InchAndiPhone14ProLater;
 @property(class, nonatomic, readonly) CGSize screenSizeFor61InchAndiPhone12Later;
@@ -237,6 +241,11 @@ NS_ASSUME_NONNULL_BEGIN
 /// @NEW_DEVICE_CHECKER
 @property(class, nonatomic, readonly) BOOL isDynamicIslandDevice;
 
+/// 当前设备是否为折叠屏设备（例如 iPhone Duo），也即拥有内外两块屏幕、屏幕尺寸会随开合而实时变化的设备。
+/// @warning 这个属性只表达“硬件是否可折叠”，不代表当前正在使用哪块屏幕、也不代表当前是否处于半折状态，因此不要用它来做布局决策。布局请使用 -[UIView reservedRegionsOfKind:]（iOS 27.1，获取折痕/摄像头区域）、traitCollection 的 sizeClass、以及 view/scene 的 bounds。
+/// @NEW_DEVICE_CHECKER
+@property(class, nonatomic, readonly) BOOL isFoldableDevice;
+
 /**
  在 iPad 分屏模式下可获得实际运行区域的窗口大小，如需适配 iPad 分屏，建议用这个方法来代替 [UIScreen mainScreen].bounds.size
  @return 应用运行的窗口大小
@@ -251,8 +260,25 @@ NS_ASSUME_NONNULL_BEGIN
 
 /**
  静态的导航栏高度，在导航栏不可见时也会根据机型返回导航栏的固定高度
+ @NEW_DEVICE_CHECKER
  */
 @property(class, nonatomic, readonly) CGFloat navigationBarMaxYConstant;
+
+/**
+ 当前 App 是否启用了 iOS 26 的液态玻璃特性。
+ 默认实现读取 Info.plist 的 UIDesignRequiresCompatibility，若业务有自己的判定口径，请通过 qmui_liquidGlassEnabledProvider 注入。
+ */
+@property(class, nonatomic, readonly) BOOL liquidGlassEnabled;
+
+/**
+ 由业务注入 liquidGlassEnabled 的判定逻辑，设为 nil 则回退到 QMUI 的默认实现。
+
+ 新旧外观除了由 Info.plist 的 UIDesignRequiresCompatibility 决定外，业务也可能通过其他方式在运行时切换，此时默认的判定口径不再成立，需要由业务告知 QMUI 真实状态。
+
+ @warning 这个 block 会在每次读取 liquidGlassEnabled 时调用，不会缓存结果，请保证实现足够轻量。
+          不缓存是有意为之：业务的注入时机可能晚于 QMUI 内部某些读取点（例如 +load 期间安装 hook），一旦缓存就会把注入前的错误值永久固化。
+ */
+@property(class, nonatomic, copy, nullable) BOOL (^qmui_liquidGlassEnabledProvider)(void);
 
 @end
 
@@ -273,6 +299,122 @@ NS_ASSUME_NONNULL_BEGIN
  详情请见 https://github.com/Tencent/QMUI_iOS/issues/1281
  */
 @property(class, nonatomic, assign, readonly) BOOL canUpdateAppearance;
+
+@end
+
+@interface QMUIHelper (UIScene)
+
+/// 当前 App 最合适的 windowScene：优先 foregroundActive，其次 foregroundInactive，最后取第一个 UIWindowScene。
+/// 单 scene 下与 UIApplication.sharedApplication.delegate.window 所在的 scene 一致，多 scene 支持时只需修改这里的选择策略。
+/// @note 在 application:didFinishLaunchingWithOptions: 阶段 scene 尚未连接，此时可能为 nil。
+@property(class, nonatomic, readonly, nullable) UIWindowScene *qmui_activeWindowScene;
+
+/// 等价于 qmui_activeWindowScene.keyWindow，用于替代已废弃的 UIApplication.keyWindow
+@property(class, nonatomic, readonly, nullable) UIWindow *qmui_keyWindow;
+
+/// 所有已连接的 UIWindowScene 的 windows 合集，用于替代已废弃的 UIApplication.windows
+@property(class, nonatomic, readonly) NSArray<UIWindow *> *qmui_allWindows;
+
+/// 当前界面方向，取自 qmui_activeWindowScene.interfaceOrientation，用于替代已废弃的 UIApplication.statusBarOrientation。
+/// scene 尚未连接时回退到 UIDevice.orientation 对应的界面方向。
+@property(class, nonatomic, readonly) UIInterfaceOrientation qmui_interfaceOrientation;
+
+/// 当前状态栏高度，取自 qmui_activeWindowScene.statusBarManager，用于替代已废弃的 UIApplication.statusBarFrame。
+/// 状态栏不可见或 scene 尚未连接时返回 0。
+@property(class, nonatomic, readonly) CGFloat qmui_statusBarHeight;
+
+/**
+ 获取 iPhone Duo 系统竖栏中「按钮列」的矩形，window 坐标系。
+
+ 背景：iOS 27.1 起，iPhone Duo 外屏（以及内屏横屏、Split View 等场景）下，系统会把导航栏按钮、工具栏、TabBar
+ 从顶部 / 底部挪到屏幕侧边，排成一列竖栏。竖栏所在的那一侧不固定：外屏竖屏在右侧，摄像头转到左上的横屏在左侧。
+ 竖栏由两段组成：摄像头那一端是系统占用区（摄像头 + 竖排状态栏，见 qmui_verticalBarSystemOccupiedRectInWindow:），
+ 紧挨着它的才是放 App 栏按钮 / Tab 按钮的「按钮列」，本方法返回的就是这一段。摄像头通常在上方，但设备旋转后也可能在下方。
+
+ 用途：让业务自定义的控件与系统竖栏按钮对齐（例如在竖栏里补一个自绘按钮、做引导气泡指向某个栏按钮），
+ 或在调试时把竖栏的位置画出来。如果只是想让内容避开竖栏，直接约束到 safeAreaLayoutGuide 即可，不需要用本方法。
+
+ 计算方式：
+ - 左右：由 -[UIView edgeInsetsForLayoutRegion:] + layoutRegionForBarOnDirectionalEdge:extent: 计算，
+   列中心线距竖栏所在一侧的屏幕边缘固定 48pt，列宽固定为 48pt（与系统栏按钮外框一致）；
+ - 靠摄像头的一端：紧挨系统占用区；
+ - 远离摄像头的一端：系统没有可用的 API（竖栏场景下 safeAreaInsets.bottom 被算成整个 view 的高度），用实测值「距 window 边缘 24pt」。
+
+ iPhone Duo 外屏实测（iPhone19,4 / iOS 27.1，window 为全屏）：
+ - 竖屏（竖栏在右，摄像头在右上）：{394, 170, 48, 484}
+ - 横屏（竖栏在左，摄像头在左上）：{24, 82, 48, 360}
+ - 横屏（竖栏在右，摄像头在右下）：{606, 24, 48, 360}
+
+ 何时获取（监听方式）：
+ 系统没有竖栏区域变化的回调，旋转、内外屏切换、内屏横竖屏切换时，竖栏方向和区域会分几步更新完。实测结论：
+ - 在页面 UIViewController 的 viewDidLayoutSubviews 里重新获取即可，区域更新完之后系统总会再触发一次布局，不会漏；
+ - 不需要也不建议监听 systemTraitsAffectingVerticalBarEdge、viewSafeAreaInsetsDidChange、viewWillTransitionToSize:，
+   它们到来时区域可能还是旧值（例如外屏横屏转回竖屏时，trait 回调里系统占用区的高度仍是横屏的 82）；
+ - 不要缓存结果，每次布局都重新获取。切换过程中会出现短暂的过渡值（例如先返回 CGRectNull），随后的布局会纠正；
+ - viewDidLayoutSubviews 调用很频繁（如列表滚动），可以和上次结果比较，不同时再更新自己的控件；
+ - 在 viewDidLayoutSubviews 里更新控件时，避免 bringSubviewToFront: 这类改变子 view 顺序的操作，否则会再次触发布局，形成死循环。
+   需要盖在其他内容之上时，可在添加时设置一次 layer.zPosition。
+ 示例：
+ @code
+ - (void)viewDidLayoutSubviews {
+     [super viewDidLayoutSubviews];
+     CGRect rect = [QMUIHelper qmui_verticalBarColumnRectInWindow:self.view.window];
+     self.myView.hidden = CGRectIsNull(rect);
+     if (!self.myView.hidden) {
+         self.myView.frame = [self.view convertRect:rect fromView:nil];
+     }
+ }
+ @endcode
+
+ @param window 页面所在的 window，一般传 self.view.window。全屏时 window 坐标即屏幕坐标；Split View 等场景下 window 比屏幕小，
+               结果仍是 window 坐标。需要放到某个 view 中使用时，用 [view convertRect:rect fromView:nil] 转换。
+ @return 按钮列在 window 坐标系中的矩形。以下情况返回 CGRectNull：iOS 27.1 以下、当前不使用竖栏（verticalBarEdge 为
+         Unspecified，例如非折叠屏设备、Duo 内屏竖屏）、window 为 nil、计算结果宽或高不大于 0。
+ */
++ (CGRect)qmui_verticalBarColumnRectInWindow:(nullable UIWindow *)window;
+
+/**
+ 获取 iPhone Duo 系统竖栏中「被系统占用」的区域，即摄像头和竖排状态栏（时间、Wi‑Fi、电量）所在的那一块，window 坐标系。
+
+ 这块区域由系统在 App 进程之外绘制，App 的视图层级里找不到对应的 view，只能通过 reserved region 获取。
+ 它位于竖栏靠摄像头的一端，与 qmui_verticalBarColumnRectInWindow: 返回的按钮列首尾相接。
+
+ 用途：自定义控件需要避开摄像头和状态栏时（例如贴边放置的悬浮按钮、全屏内容中的关闭按钮），用它判断是否会被遮挡。
+
+ 计算方式：取 -[UIView reservedRegionsOfKind:occlusionRegionKind] 中 active、且贴着竖栏所在一侧屏幕边缘的区域，求并集。
+ 不直接对所有遮挡区域求并集，是为了排除内屏 FaceTime 摄像头工作时报告的那一块（它不在竖栏里）。
+
+ iPhone Duo 外屏实测（iPhone19,4 / iOS 27.1，window 为全屏）：
+ - 竖屏（竖栏在右）：{382, 0, 84, 170}，包含摄像头和竖排状态栏；
+ - 横屏（竖栏在左，摄像头在左上）：{0, 0, 84, 82}，横屏时状态栏隐藏，只剩摄像头；
+ - 横屏（竖栏在右，摄像头在右下）：{594, 384, 84, 82}。
+
+ 何时获取（监听方式）：与 qmui_verticalBarColumnRectInWindow: 相同，在页面 UIViewController 的 viewDidLayoutSubviews 里
+ 重新获取即可，不需要监听 trait / safeAreaInsets / 转场回调。这块区域通常是竖栏里最晚更新的，在那些回调里取到的往往还是旧值，
+ 而区域更新后系统总会再触发一次布局。详细注意事项和示例见 qmui_verticalBarColumnRectInWindow:。
+
+ @param window 页面所在的 window，一般传 self.view.window。坐标系说明同 qmui_verticalBarColumnRectInWindow:。
+ @return 系统占用区在 window 坐标系中的矩形。iOS 27.1 以下、当前不使用竖栏、window 为 nil，或没有贴边的遮挡区域时返回 CGRectNull。
+ */
++ (CGRect)qmui_verticalBarSystemOccupiedRectInWindow:(nullable UIWindow *)window;
+
+/**
+ 获取底部浮层（例如 QMUISheetPresentation）在指定 window 下的宽度上限，调用方自行与容器宽度取 MIN。
+
+ 非折叠屏设备（含 iPad、普通 iPhone）恒为 568，与历史口径一致。
+ 折叠屏设备（iPhone Duo）只有「横屏且独占整块屏幕」时才限宽 568，其余情况铺满窗口宽度（返回 CGFLOAT_MAX）：
+ - 竖屏（外屏 466 宽、内屏 669 宽）：窗口本来就窄，限宽没有意义，铺满才符合手机上的单手操作习惯；
+ - 横屏但与另一个 App 并排、当前 App 只占半个屏幕（内屏约 475 宽）：同上，铺满；
+ - 横屏且独占整块屏幕（外屏 678 宽、内屏 951 宽）：限宽 568，避免内容被拉得过长。
+ 半折叠状态下窗口几何与内屏一致，按内屏处理即可，不需要额外判断。
+
+ iPhone Duo 实测窗口尺寸（iPhone19,4 / iOS 27.1，独占全屏）：外屏 466×678（竖）/ 678×466（横），内屏 669×951（竖）/ 951×669（横）。
+
+ @param window 浮层所在的 window，一般传 self.view.window，取不到时可传 keyWindow（浮层 window 与 keyWindow 都是全屏，口径等价）。
+               传 nil 时按非折叠屏设备处理。
+ @return 宽度上限，不限宽时返回 CGFLOAT_MAX。
+ */
++ (CGFloat)qmui_bottomSheetMaximumWidthInWindow:(nullable UIWindow *)window;
 
 @end
 

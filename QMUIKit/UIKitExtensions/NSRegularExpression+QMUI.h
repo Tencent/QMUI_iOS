@@ -20,6 +20,9 @@ NS_ASSUME_NONNULL_BEGIN
 @interface NSRegularExpression (QMUI)
 
 /// 某些场景频繁构造 NSRegularExpression 耗时较大，所以这里提供一个缓存的方式，如果你的场景非频繁，可以不用。
++ (nullable NSRegularExpression *)qmui_cachedRegularExpressionWithPattern:(NSString *)pattern options:(NSRegularExpressionOptions)options error:(NSError **)error;
+
+/// 某些场景频繁构造 NSRegularExpression 耗时较大，所以这里提供一个缓存的方式，如果你的场景非频繁，可以不用。
 + (nullable NSRegularExpression *)qmui_cachedRegularExpressionWithPattern:(NSString *)pattern options:(NSRegularExpressionOptions)options;
 
 /// 某些场景频繁构造 NSRegularExpression 耗时较大，所以这里提供一个缓存的方式，如果你的场景非频繁，可以不用。等价于 options 为 NSRegularExpressionCaseInsensitive。

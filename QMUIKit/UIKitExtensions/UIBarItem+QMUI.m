@@ -28,20 +28,73 @@
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         
-        // -[UIBarButtonItem setView:]
+#pragma mark -[UIBarButtonItem setView:]
         // @warning 如果作为 UIToolbar.items 使用，则 customView 的情况下，iOS 10 及以下的版本不会调用 setView:，所以那种情况改为在 setToolbarItems:animated: 时调用，代码见下方
-        ExtendImplementationOfVoidMethodWithSingleArgument([UIBarButtonItem class], @selector(setView:), UIView *, ^(UIBarButtonItem *selfObject, UIView *firstArgv) {
-            [UIBarItem setView:firstArgv inBarButtonItem:selfObject];
+        OverrideImplementation([UIBarButtonItem class], @selector(setView:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+            return ^(UIBarButtonItem *selfObject, UIView *firstArgv) {
+                
+                // call super
+                void (*originSelectorIMP)(id, SEL, UIView *);
+                originSelectorIMP = (void (*)(id, SEL, UIView *))originalIMPProvider();
+                originSelectorIMP(selfObject, originCMD, firstArgv);
+                
+                [UIBarItem setView:firstArgv inBarButtonItem:selfObject];
+            };
         });
         
-        // -[UITabBarItem setView:]
-        ExtendImplementationOfVoidMethodWithSingleArgument([UITabBarItem class], @selector(setView:), UIView *, ^(UITabBarItem *selfObject, UIView *firstArgv) {
-            [UIBarItem setView:firstArgv inBarItem:selfObject];
-        });
+        // iOS 18 开始，系统不再通过 setView: 设置，所以做了区分
+        if (@available(iOS 18.0, *)) {
+#pragma mark -[_UITabBarVisualProviderLegacyIOS createViewForTabBarItem:]
+            OverrideImplementation(NSClassFromString([NSString qmui_stringByConcat:@"_", @"UITabBar", @"VisualProvider", @"LegacyIOS", nil]), NSSelectorFromString([NSString qmui_stringByConcat:@"createView", @"For", @"TabBarItem:", nil]), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+                return ^UIControl *(NSObject *selfObject, UITabBarItem *tabBarItem) {
+                    
+                    // call super
+                    UIControl * (*originSelectorIMP)(id, SEL, UITabBarItem *);
+                    originSelectorIMP = (UIControl * (*)(id, SEL, UITabBarItem *))originalIMPProvider();
+                    UIControl * result = originSelectorIMP(selfObject, originCMD, tabBarItem);
+                    
+                    // iOS 18 使用的这个方法时机太早，系统尚未将 UITabBarItem 和 UITabBarButton 关联起来，所以此时读取 qmui_view 会返回空，导致类似 qmui_viewDidLayoutSubviewsBlock 之类的方法内的逻辑错误，所以手动将 item 和 view 关联到一起
+                    // 有可能 tabBarItem 里的 view 是旧的，在这个方法里创建了个新的，要优先使用 qmui 自己绑定的这个新的值
+                    tabBarItem.qmui_view = result;
+                    
+                    [UIBarItem setView:result inBarItem:tabBarItem];
+                    
+                    // 下一个 runloop 里无脑清理掉临时保存的值，后续都交给系统的 _view 方法获取
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        tabBarItem.qmui_view = nil;
+                    });
+                    
+                    return result;
+                };
+            });
+        } else {
+#pragma mark -[UITabBarItem setView:]
+            OverrideImplementation([UITabBarItem class], @selector(setView:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+                return ^(UITabBarItem *selfObject, UIView *firstArgv) {
+                    
+                    // call super
+                    void (*originSelectorIMP)(id, SEL, UIView *);
+                    originSelectorIMP = (void (*)(id, SEL, UIView *))originalIMPProvider();
+                    originSelectorIMP(selfObject, originCMD, firstArgv);
+                    
+                    [UIBarItem setView:firstArgv inBarItem:selfObject];
+                };
+            });
+        }
     });
 }
 
+static char kAssociatedObjectKey_view;
+- (void)setQmui_view:(UIView * _Nullable)qmui_view {
+    objc_setAssociatedObject(self, &kAssociatedObjectKey_view, qmui_view, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 - (UIView *)qmui_view {
+    UIView *view = (UIView *)objc_getAssociatedObject(self, &kAssociatedObjectKey_view);
+    if (view) {
+        return view;
+    }
+    
     // UIBarItem 本身没有 view 属性，只有子类 UIBarButtonItem 和 UITabBarItem 才有
     if ([self respondsToSelector:@selector(view)]) {
         return [self qmui_valueForKey:@"view"];

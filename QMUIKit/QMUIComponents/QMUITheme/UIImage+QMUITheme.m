@@ -164,7 +164,11 @@ static IMP qmui_getMsgForwardIMP(NSObject *self, SEL selector) {
 }
 
 - (NSString *)qmui_name {
-    return self.name;
+    if (self.name.length) {
+        return self.name;                                           
+    }
+    NSString *name = self.qmui_rawImage.qmui_name;
+    return name;
 }
 
 - (BOOL)respondsToSelector:(SEL)aSelector {

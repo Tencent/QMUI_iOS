@@ -29,7 +29,6 @@
     Class className = ![self isMemberOfClass:NSMutableParagraphStyle.class] ? NSMutableParagraphStyle.class : self;// 保证如果有 NSMutableParagraphStyle 的子类来调用这个方法，也可以用子类的 Class 去初始化
     NSMutableParagraphStyle *paragraphStyle = [[className alloc] init];
     paragraphStyle.minimumLineHeight = lineHeight;
-    paragraphStyle.maximumLineHeight = lineHeight;
     paragraphStyle.lineBreakMode = lineBreakMode;
     paragraphStyle.alignment = textAlignment;
     return paragraphStyle;

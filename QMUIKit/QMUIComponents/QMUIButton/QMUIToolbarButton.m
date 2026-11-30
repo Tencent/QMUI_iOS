@@ -86,6 +86,13 @@
 }
 
 + (UIBarButtonItem *)barButtonItemWithImage:(UIImage *)image target:(id)target action:(SEL)selector {
+    // renderingMode 为 Automatic 的图在 toolbar 上会被系统按 template 渲染，但被收进「…」溢出菜单后
+    // 系统是把原图直接交给 UIAction 的，不做 template 转换，导致同一张彩色图在 toolbar 上是单色、
+    // 在菜单里却是原色，深色模式下也不会跟着变白。统一成 template 来消除这个不一致。
+    // 详细的实测数据见 +[UIBarButtonItem(QMUINavigationButton) qmui_itemWithImage:target:action:]。
+    if (image.renderingMode == UIImageRenderingModeAutomatic) {
+        image = [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    }
     UIBarButtonItem *buttonItem = [[UIBarButtonItem alloc] initWithImage:image style:UIBarButtonItemStylePlain target:target action:selector];
     return buttonItem;
 }

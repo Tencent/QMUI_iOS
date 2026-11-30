@@ -97,22 +97,12 @@
         
         _hideKeyboardTapGestureRecognizer = [[UITapGestureRecognizer alloc] initWithTarget:nil action:NULL];
         self.hideKeyboardTapGestureRecognizer.delegate = _hideKeyboadDelegateObject;
-        self.hideKeyboardTapGestureRecognizer.enabled = NO;
         [self.view addGestureRecognizer:self.hideKeyboardTapGestureRecognizer];
         
         _hideKeyboardManager = [[QMUIKeyboardManager alloc] initWithDelegate:_hideKeyboadDelegateObject];
     }
     
     [self initSubviews];
-}
-
-- (void)viewDidAppear:(BOOL)animated {
-    [super viewDidAppear:animated];
-    // fix iOS 11 and later, shouldHideKeyboardWhenTouchInView: will not work when calling becomeFirstResponder in UINavigationController.rootViewController.viewDidLoad
-    // https://github.com/Tencent/QMUI_iOS/issues/495
-    if (self.hideKeyboardManager && [QMUIKeyboardManager isKeyboardVisible]) {
-        self.hideKeyboardTapGestureRecognizer.enabled = YES;
-    }
 }
 
 - (void)viewDidLayoutSubviews {
@@ -319,7 +309,7 @@
     UIView *targetView = gestureRecognizer.qmui_targetView;
     
     // 点击了本身就是输入框的 view，就不要降下键盘了
-    if ([targetView isKindOfClass:[UITextField class]] || [targetView isKindOfClass:[UITextView class]]) {
+    if ([targetView qmui_isSubviewsOfClass:UITextField.class] || [targetView qmui_isSubviewsOfClass:UITextView.class]) {
         return NO;
     }
     
@@ -327,17 +317,6 @@
         [self.viewController.view endEditing:YES];
     }
     return NO;
-}
-
-#pragma mark - <QMUIKeyboardManagerDelegate>
-
-- (void)keyboardWillShowWithUserInfo:(QMUIKeyboardUserInfo *)keyboardUserInfo {
-    if (![self.viewController qmui_isViewLoadedAndVisible]) return;
-    self.viewController.hideKeyboardTapGestureRecognizer.enabled = YES;
-}
-
-- (void)keyboardWillHideWithUserInfo:(QMUIKeyboardUserInfo *)keyboardUserInfo {
-    self.viewController.hideKeyboardTapGestureRecognizer.enabled = NO;
 }
 
 @end

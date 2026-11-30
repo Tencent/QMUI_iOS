@@ -46,6 +46,11 @@
     self.backgroundView = [[UIView alloc] init];// 去掉默认的背景，以便屏蔽系统对背景色的控制
 }
 
+// 系统默认只能在添加到 tableView 上之后才可以获取到引用，但如果业务手动通过 parentTableView 关联了 tableView 信息，则优先返回关联的
+- (UITableView *)qmui_tableView {
+    return self.parentTableView ?: [super qmui_tableView];
+}
+
 // 系统的 UITableViewHeaderFooterView 不允许修改 backgroundColor，都应该放到 backgroundView 里，但却没有在文档中写明，只有不小心误用时才会在 Xcode 控制台里提示，所以这里做个转换，保护误用的情况。
 - (void)setBackgroundColor:(UIColor *)backgroundColor {
 //    [super setBackgroundColor:backgroundColor];

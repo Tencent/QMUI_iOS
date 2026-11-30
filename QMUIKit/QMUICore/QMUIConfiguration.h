@@ -94,14 +94,14 @@ NS_ASSUME_NONNULL_BEGIN
 
 #pragma mark - NavigationBar
 
-@property(nonatomic, assign) BOOL               navBarUsesStandardAppearanceOnly API_AVAILABLE(ios(15.0));
+@property(nonatomic, assign) BOOL               navBarUsesStandardAppearanceOnly;
 @property(nonatomic, copy, nullable) NSArray<Class<UIAppearanceContainer>> *navBarContainerClasses;
 @property(nonatomic, assign) CGFloat            navBarHighlightedAlpha;
 @property(nonatomic, assign) CGFloat            navBarDisabledAlpha;
 @property(nonatomic, strong, nullable) UIFont   *navBarButtonFont;
 @property(nonatomic, strong, nullable) UIFont   *navBarButtonFontBold;
 @property(nonatomic, strong, nullable) UIImage  *navBarBackgroundImage;
-@property(nonatomic, assign) BOOL               navBarRemoveBackgroundEffectAutomatically API_AVAILABLE(ios(15.0));
+@property(nonatomic, assign) BOOL               navBarRemoveBackgroundEffectAutomatically;
 @property(nonatomic, strong, nullable) UIImage  *navBarShadowImage;
 @property(nonatomic, strong, nullable) UIColor  *navBarShadowImageColor;
 @property(nonatomic, strong, nullable) UIColor  *navBarBarTintColor;
@@ -116,6 +116,28 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, strong, nullable) UIImage  *navBarBackIndicatorImage;
 @property(nonatomic, strong) UIImage            *navBarCloseButtonImage;
 
+/**
+ 导航栏上同一侧相邻两个 UIBarButtonItem 之间的间距，左右两侧同时生效。
+
+ 默认为 -1，表示保持系统默认间距（实测 iPhone 为 8，iPad 为 6）不作干预。小于 0 均视为不干预，
+ 所以 0 是有效值，表示两个按钮紧贴在一起。
+
+ @note 这里的间距指的是相邻两个按钮边缘之间的距离，不是两个图标之间的视觉距离。系统按钮在图标两侧还自带 padding，
+       该配置项不会改动这部分。例如 iOS 18.6 iPhone 上的纯图片按钮左右各有约 11pt，两个图标之间的视觉距离约为 22 + 该值，
+       所以即便设为 0，图标之间看起来仍有约 22pt 的距离，而不是贴在一起。
+
+ @note 仅在未开启液态玻璃时生效。液态玻璃下导航栏按钮改由系统新的布局实现负责，该配置项自动失效。
+       这是刻意的：液态玻璃下的按钮带有圆形磨砂背景，改变间距会连带改变磨砂背景的形状。
+       注意这里的判断依据是 IS_LIQUID_GLASS 而非系统版本，所以在 iOS 26.x 上回退旧设计后该配置项依然有效。
+       IS_LIQUID_GLASS 是在布局时实时判断的，所以即便配置表在 +load 期间就被应用，业务之后再通过
+       QMUIHelper.qmui_liquidGlassEnabledProvider 注入的判定也能正确生效。
+
+ @warning 与其他 NavBar 配置项不同，该配置项**不受 navBarContainerClasses 限制**，而是对 App 内所有 UINavigationBar
+          生效（包括系统的通讯录、照片选择器等界面）。因为它的实现依赖系统在创建 buttonBar 时读取的一个全局间距值，
+          读取时机早于 navigationBar 的关联建立，无法按容器类区分。如果介意系统界面被影响，请不要使用该配置项。
+ */
+@property(nonatomic, assign) CGFloat            navBarButtonSpacing;
+
 @property(nonatomic, assign) CGFloat            navBarLoadingMarginRight;
 @property(nonatomic, assign) CGFloat            navBarAccessoryViewMarginLeft;
 @property(nonatomic, assign) UIActivityIndicatorViewStyle navBarActivityIndicatorViewStyle;
@@ -123,10 +145,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 #pragma mark - TabBar
 
-@property(nonatomic, assign) BOOL               tabBarUsesStandardAppearanceOnly API_AVAILABLE(ios(15.0));
+@property(nonatomic, assign) BOOL               tabBarUsesStandardAppearanceOnly;
 @property(nonatomic, copy, nullable) NSArray<Class<UIAppearanceContainer>> *tabBarContainerClasses;
 @property(nonatomic, strong, nullable) UIImage  *tabBarBackgroundImage;
-@property(nonatomic, assign) BOOL               tabBarRemoveBackgroundEffectAutomatically API_AVAILABLE(ios(15.0));
+@property(nonatomic, assign) BOOL               tabBarRemoveBackgroundEffectAutomatically;
 @property(nonatomic, strong, nullable) UIColor  *tabBarBarTintColor;
 @property(nonatomic, strong, nullable) UIColor  *tabBarShadowImageColor;
 @property(nonatomic, assign) UIBarStyle         tabBarStyle;
@@ -139,7 +161,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 #pragma mark - Toolbar
 
-@property(nonatomic, assign) BOOL               toolBarUsesStandardAppearanceOnly API_AVAILABLE(ios(15.0));
+@property(nonatomic, assign) BOOL               toolBarUsesStandardAppearanceOnly;
 @property(nonatomic, copy, nullable) NSArray<Class<UIAppearanceContainer>> *toolBarContainerClasses;
 @property(nonatomic, assign) CGFloat            toolBarHighlightedAlpha;
 @property(nonatomic, assign) CGFloat            toolBarDisabledAlpha;
@@ -147,7 +169,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, strong, nullable) UIColor  *toolBarTintColorHighlighted;
 @property(nonatomic, strong, nullable) UIColor  *toolBarTintColorDisabled;
 @property(nonatomic, strong, nullable) UIImage  *toolBarBackgroundImage;
-@property(nonatomic, assign) BOOL               toolBarRemoveBackgroundEffectAutomatically API_AVAILABLE(ios(15.0));
+@property(nonatomic, assign) BOOL               toolBarRemoveBackgroundEffectAutomatically;
 @property(nonatomic, strong, nullable) UIColor  *toolBarBarTintColor;
 @property(nonatomic, strong, nullable) UIColor  *toolBarShadowImageColor;
 @property(nonatomic, assign) UIBarStyle         toolBarStyle;
@@ -199,7 +221,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, assign) UIEdgeInsets       tableViewSectionFooterAccessoryMargins;
 @property(nonatomic, assign) UIEdgeInsets       tableViewSectionHeaderContentInset;
 @property(nonatomic, assign) UIEdgeInsets       tableViewSectionFooterContentInset;
-@property(nonatomic, assign) CGFloat            tableViewSectionHeaderTopPadding API_AVAILABLE(ios(15.0));
+@property(nonatomic, assign) CGFloat            tableViewSectionHeaderTopPadding;
 
 @property(nonatomic, strong, nullable) UIColor  *tableViewGroupedBackgroundColor;
 @property(nonatomic, strong, nullable) UIColor  *tableViewGroupedSeparatorColor;
@@ -218,7 +240,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, assign) CGFloat            tableViewGroupedSectionFooterDefaultHeight;
 @property(nonatomic, assign) UIEdgeInsets       tableViewGroupedSectionHeaderContentInset;
 @property(nonatomic, assign) UIEdgeInsets       tableViewGroupedSectionFooterContentInset;
-@property(nonatomic, assign) CGFloat            tableViewGroupedSectionHeaderTopPadding API_AVAILABLE(ios(15.0));
+@property(nonatomic, assign) CGFloat            tableViewGroupedSectionHeaderTopPadding;
 
 @property(nonatomic, assign) CGFloat            tableViewInsetGroupedCornerRadius;
 @property(nonatomic, assign) CGFloat            tableViewInsetGroupedHorizontalInset;
@@ -239,7 +261,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, assign) CGFloat            tableViewInsetGroupedSectionFooterDefaultHeight;
 @property(nonatomic, assign) UIEdgeInsets       tableViewInsetGroupedSectionHeaderContentInset;
 @property(nonatomic, assign) UIEdgeInsets       tableViewInsetGroupedSectionFooterContentInset;
-@property(nonatomic, assign) CGFloat            tableViewInsetGroupedSectionHeaderTopPadding API_AVAILABLE(ios(15.0));
+@property(nonatomic, assign) CGFloat            tableViewInsetGroupedSectionHeaderTopPadding;
 
 #pragma mark - UIWindowLevel
 
@@ -279,9 +301,14 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, assign) BOOL               navigationBarHiddenInitially;
 @property(nonatomic, assign) BOOL               shouldFixTabBarSafeAreaInsetsBug;
 @property(nonatomic, assign) BOOL               shouldFixSearchBarMaskViewLayoutBug;
+@property(nonatomic, assign) BOOL               shouldFixNavigationBarCollapsingToZeroHeightBug;
+@property(nonatomic, assign) BOOL               shouldFixNavigationBarCoveringViewBug;
+@property(nonatomic, assign) BOOL               shouldFixNavigationBarTitleViewDetachedBug;
+@property(nonatomic, assign) BOOL               shouldDisableNavigationBarBackButtonMenu;
 @property(nonatomic, assign) BOOL               dynamicPreferredValueForIPad;
-@property(nonatomic, assign) BOOL               ignoreKVCAccessProhibited API_AVAILABLE(ios(13.0));
-@property(nonatomic, assign) BOOL               adjustScrollIndicatorInsetsByContentInsetAdjustment API_AVAILABLE(ios(13.0));
+@property(nonatomic, assign) BOOL               ignoreKVCAccessProhibited;
+@property(nonatomic, assign) BOOL               adjustScrollIndicatorInsetsByContentInsetAdjustment;
+@property(nonatomic, assign) BOOL               shouldHideScrollEdgeEffect;
 
 /// 单例对象
 /// The singleton instance

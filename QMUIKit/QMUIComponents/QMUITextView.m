@@ -21,6 +21,7 @@
 #import "UIScrollView+QMUI.h"
 #import "QMUILog.h"
 #import "QMUIMultipleDelegates.h"
+#import "UILabel+QMUI.h"
 
 /// 系统 textView 默认的字号大小，用于 placeholder 默认的文字大小。实测得到，请勿修改。
 const CGFloat kSystemTextViewDefaultFontPointSize = 12.0f;
@@ -217,7 +218,13 @@ const UIEdgeInsets kSystemTextViewFixTextInsets = {0, 5, 0, 5};
     CGFloat limitHeight = size.height - UIEdgeInsetsGetVerticalValue(allInsets);
     CGSize labelSize = [self.placeholderLabel sizeThatFits:CGSizeMake(limitWidth, limitHeight)];
     labelSize.width = limitWidth == CGFLOAT_MAX ? MIN(limitWidth, labelSize.width) : limitWidth;// 当 limitWidth 为 CGFLOAT_MAX 时，意味着此时是 sizeToFit 触发的 sizeThatFits:，从而调用到这里，此时语义上希望得到 placeholder 的实际内容宽高，于是拿 labelSize.width 作为返回值。如果不是那边过来的，则让 placeholderLabel 宽度撑满，从而适配 NSTextAlignmentRight。
-    labelSize.height = MIN(limitHeight, labelSize.height);
+    if (labelSize.height > limitHeight) {
+        // 如果超出输入框必须裁剪，则应当按行高为单位来裁剪，否则由于 UILabel 的文字必定垂直居中的特性，会导致 placeholder 与输入后的文本无法在垂直方向上对齐
+        // 但由于输入框的文本区域和 placeholder 的高度不一致，所以裁剪后可能无法像输入框文本一样显示那么完整
+        CGFloat lineHeight = self.placeholderLabel.qmui_lineHeight;
+        NSInteger maxLines = floor(limitHeight / lineHeight);
+        labelSize.height = lineHeight * maxLines;
+    }
     return CGRectFlatMake(labelMargins.left, labelMargins.top, labelSize.width, labelSize.height);
 }
 

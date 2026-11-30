@@ -86,6 +86,7 @@ typedef NS_ENUM(NSInteger, QMUIPopupMenuSelectedLayout) {
 @property(nonatomic, strong, nullable) UIColor *sectionSpacingColor UI_APPEARANCE_SELECTOR;
 
 /// 批量设置 sectionTitleLabel 的样式
+/// @note 若需要区分当前是否以液态玻璃的形式展示，请读取 @c aMenuView.usingLiquidGlass 。
 @property(nonatomic, copy, nullable) void (^sectionTitleConfigurationHandler)(__kindof QMUIPopupMenuView *aMenuView, QMUILabel *sectionTitleLabel, NSInteger section);
 
 /// 整个 menuView 内部上下左右的 padding，其中 padding.left/right 会被作为 item.button.contentEdgeInsets.left/right，也即每个 item 的宽度一定是撑满整个 menuView 的。
@@ -105,9 +106,11 @@ typedef NS_ENUM(NSInteger, QMUIPopupMenuSelectedLayout) {
 @property(nonatomic, assign) BOOL shouldReuseItems;
 
 /// 当需要创建一个 itemView 时会试图从这个 block 获取，若业务没实现这个 block，则默认返回一个 @c QMUIPopupMenuItemView 实例。
+/// @note 若需要区分当前是否以液态玻璃的形式展示，请读取 @c aMenuView.usingLiquidGlass 。
 @property(nonatomic, copy, nullable) __kindof UIControl<QMUIPopupMenuItemViewProtocol> * (^itemViewGenerator)(__kindof QMUIPopupMenuView *aMenuView);
 
 /// 批量设置 itemView 的样式
+/// @note 若需要区分当前是否以液态玻璃的形式展示，请读取 @c aMenuView.usingLiquidGlass 。
 @property(nonatomic, copy, nullable) void (^itemViewConfigurationHandler)(__kindof QMUIPopupMenuView *aMenuView, __kindof QMUIPopupMenuItem *aItem, __kindof UIControl<QMUIPopupMenuItemViewProtocol> *aItemView, NSInteger section, NSInteger index);
 
 /// 设置 item，均处于同一个 section 内
@@ -153,6 +156,57 @@ typedef NS_ENUM(NSInteger, QMUIPopupMenuSelectedLayout) {
 /// 固定显示在菜单底部的 view，不跟随滚动，大小通过调用自身的 sizeThatFits: 获取。
 /// @note 菜单的 padding 会作用在 item 上（也即列表），不会作用在 bottomAccessoryView 上，bottomAccessoryView 始终都是宽度撑满菜单，底部紧贴菜单。
 @property(nonatomic, strong, nullable) __kindof UIView *bottomAccessoryView;
+
+/**
+ 是否以液态玻璃的形式展示，也即把浮层的外壳换成系统菜单（UIMenu），从而获得系统的玻璃材质与弹出 / 收起动画，
+ 而菜单内部的内容（item、分隔线、分段、勾选、bottomAccessoryView 等）依然由 QMUIPopupMenuView 自己渲染。
+
+ 默认值跟随 @c IS_LIQUID_GLASS ，业务可显式赋值覆盖。
+ 仅在 iOS 26.0 及以上生效，低版本或条件不满足时会自动回退到原有的自绘浮层，见 @c usingLiquidGlass 。
+
+ @warning 仅当浮层以 window 模式展示（也即未被 addSubview: 添加到业务的 view 上）时才会生效。
+          若浮层已经被 addSubview: 添加到某个 view 上，则该属性无效，固定以原有的自绘形式展示——系统菜单由系统独立呈现，
+          无法作为子 view 跟随业务的 view 一起做界面转场。
+ @warning 开启后以下属性不再生效，均由系统的玻璃外壳接管：
+          箭头（arrowSize、arrowImage）、
+          背景与边框（backgroundColor、backgroundView、highlightedBackgroundColor、borderColor、borderWidth、cornerRadius、shadow）、
+          遮罩（maskViewBackgroundColor）、
+          定位（preferLayoutDirection、preferLayoutAlignment、usesOppositeLayoutAlignmentIfNeeded、distanceBetweenSource、safetyMarginsOfSuperview、currentLayoutDirection）、
+          内边距（contentEdgeInsets）、
+          自定义动画（showingAnimationBlock、hidingAnimationBlock）。
+          其中 maximumWidth、minimumWidth、maximumHeight、minimumHeight 依然生效。
+ @warning 开启后以下行为与自绘模式不同：
+          1. @c automaticallyHidesWhenUserTap 置为 NO 也无法阻止点击空白处收起，系统菜单总是可以被点击空白处收起；
+          2. @c showWithAnimated: 传 NO 也会带动画，系统菜单的动画无法关闭；
+          3. 旋转、折叠屏开合时系统菜单会被关闭，而不是重新布局后继续显示。
+ @note 请在 showWithAnimated: 之前设置，展示过程中修改不会影响本次展示。
+ @note 由于本属性只表达「业务的意愿」，真正是否走了玻璃模式请读 @c usingLiquidGlass 。
+ */
+@property(nonatomic, assign) BOOL usesLiquidGlass;
+
+/**
+ 当前这次展示是否真的走了液态玻璃模式。综合了系统版本、展示模式（window / addSubview）、私有类的可用性与自动降级的判定。
+
+ 若业务需要在以下 block 里根据当前的展示形态做外观上的差异化处理（例如玻璃模式下菜单已有系统的毛玻璃背景，
+ item 的背景色、分隔线颜色、文字颜色可能需要另一套取值），请读取 block 参数里的 @c aMenuView.usingLiquidGlass ：
+
+ - @c itemViewGenerator
+ - @c itemViewConfigurationHandler
+ - @c sectionTitleConfigurationHandler
+
+ 这几个 block 在每次展示前构建内容时都会被调用，届时本属性已经是本次展示的最终值，可以放心依赖。
+
+ @code
+ menuView.itemViewConfigurationHandler = ^(QMUIPopupMenuView *aMenuView, QMUIPopupMenuItem *aItem, UIControl<QMUIPopupMenuItemViewProtocol> *aItemView, NSInteger section, NSInteger index) {
+     // 玻璃模式下系统外壳自带材质，item 自身不需要再铺一层背景色
+     aItemView.backgroundColor = aMenuView.usingLiquidGlass ? UIColor.clearColor : UIColor.whiteColor;
+ };
+ @endcode
+
+ @note 在首次 showWithAnimated: 之前读取本属性是没有意义的（恒为 NO），因为降级判定依赖展示那一刻的上下文（例如此时是否已被 addSubview:）。
+ @note 展示过程中调用 @c reload 等方法触发内容刷新时，上述 block 会再次被调用，此时本属性的值与本次展示保持一致，不会中途改变。
+ */
+@property(nonatomic, assign, readonly) BOOL usingLiquidGlass;
 
 /// 刷新当前菜单的内容及布局
 - (void)reload;

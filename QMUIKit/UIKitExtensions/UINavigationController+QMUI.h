@@ -79,6 +79,11 @@ typedef void (^QMUINavigationActionDidChangeBlock)(QMUINavigationAction action, 
 /// QMUI 会修改 UINavigationController.interactivePopGestureRecognizer.delegate 的值，因此提供一个属性用于获取系统原始的值
 @property(nullable, nonatomic, weak, readonly) id<UIGestureRecognizerDelegate> qmui_interactivePopGestureRecognizerDelegate;
 
+#ifdef IOS26_SDK_ALLOWED
+/// QMUI 会修改 ``UINavigationController.interactiveContentPopGestureRecognizer.delegate`` 的值，因此提供一个属性用于获取系统原始的值
+@property(nullable, nonatomic, weak, readonly) id<UIGestureRecognizerDelegate> qmui_interactiveContentPopGestureRecognizerDelegate API_AVAILABLE(ios(26.0));
+#endif
+
 - (void)qmui_pushViewController:(UIViewController *)viewController animated:(BOOL)animated completion:(void (^_Nullable)(void))completion;
 - (UIViewController *)qmui_popViewControllerAnimated:(BOOL)animated completion:(void (^_Nullable)(void))completion;
 - (NSArray<UIViewController *> *)qmui_popToViewController:(UIViewController *)viewController animated:(BOOL)animated completion:(void (^_Nullable)(void))completion;
@@ -101,7 +106,11 @@ typedef void (^QMUINavigationActionDidChangeBlock)(QMUINavigationAction action, 
  */
 - (BOOL)shouldPopViewControllerByBackButtonOrPopGesture:(BOOL)byPopGesture;
 
-/// 当自定义了`leftBarButtonItem`按钮之后，系统的手势返回就失效了。可以通过`forceEnableInteractivePopGestureRecognizer`来决定要不要把那个手势返回强制加回来。当 interactivePopGestureRecognizer.enabled = NO 或者当前`UINavigationController`堆栈的viewControllers小于2的时候此方法无效。
+/// 当自定义了`leftBarButtonItem`按钮之后，系统的手势返回就失效了。可以通过`forceEnableInteractivePopGestureRecognizer`来决定要不要把那个手势返回强制加回来。
+/// 以下情况此方法无效：
+/// - 当前`UINavigationController`堆栈的viewControllers小于2。
+/// - iOS 26 以下：interactivePopGestureRecognizer.enabled = NO。
+/// - iOS 26 及以上：interactivePopGestureRecognizer 和 interactiveContentPopGestureRecognizer 的 enabled 均为 NO。只要其中一个为 YES，此方法依然生效，因此在 iOS 26 及以上如果想完全禁用手势返回，需要把两者的 enabled 都设置为 NO。
 - (BOOL)forceEnableInteractivePopGestureRecognizer;
 
 @end

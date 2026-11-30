@@ -21,7 +21,7 @@
 /**
  *  清除所有已选中的item的选中状态
  */
-- (void)qmui_clearsSelection;
+- (void)qmui_clearSelection;
 
 /**
  *  重新`reloadData`，同时保持`reloadData`前item的选中状态

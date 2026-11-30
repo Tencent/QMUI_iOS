@@ -18,6 +18,9 @@
 #import "UIView+QMUI.h"
 #import "UITableView+QMUI.h"
 #import "CALayer+QMUI.h"
+#import "NSObject+QMUI.h"
+#import "NSString+QMUI.h"
+#import "NSNumber+QMUI.h"
 
 const UIEdgeInsets QMUITableViewCellSeparatorInsetsNone = {INFINITY, INFINITY, INFINITY, INFINITY};
 
@@ -69,20 +72,6 @@ QMUISynthesizeIdCopyProperty(qmui_setSelectedBlock, setQmui_setSelectedBlock)
                 selfObject.qmui_setSelectedBlock(selected, animated);
             }
         });
-        
-        // 修复 iOS 13.0 UIButton 作为 cell.accessoryView 时布局错误的问题
-        // https://github.com/Tencent/QMUI_iOS/issues/693
-        if (@available(iOS 13.1, *)) {
-        } else {
-            ExtendImplementationOfVoidMethodWithoutArguments([UITableViewCell class], @selector(layoutSubviews), ^(UITableViewCell *selfObject) {
-                if ([selfObject.accessoryView isKindOfClass:[UIButton class]]) {
-                    CGFloat defaultRightMargin = 15 + SafeAreaInsetsConstantForDeviceWithNotch.right;
-                    selfObject.accessoryView.qmui_left = selfObject.qmui_width - defaultRightMargin - selfObject.accessoryView.qmui_width;
-                    selfObject.accessoryView.qmui_top = CGRectGetMinYVerticallyCenterInParentRect(selfObject.frame, selfObject.accessoryView.frame);;
-                    selfObject.contentView.qmui_right = selfObject.accessoryView.qmui_left;
-                }
-            });
-        }
         
         OverrideImplementation([UITableViewCell class], NSSelectorFromString(@"_setTableView:"), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^(UITableViewCell *selfObject, UITableView *firstArgv) {
@@ -218,6 +207,30 @@ static char kAssociatedObjectKey_didAddToTableViewBlock;
     return [self valueForKey:@"_tableView"];
 }
 
+static char kAssociatedObjectKey_insetGroupedCornerRadius;
+- (void)setQmui_insetGroupedCornerRadius:(CGFloat)qmui_insetGroupedCornerRadius {
+    objc_setAssociatedObject(self, &kAssociatedObjectKey_insetGroupedCornerRadius, @(qmui_insetGroupedCornerRadius), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    
+    UITableView *tableView = self.qmui_tableView;
+    if (!tableView || tableView.style != UITableViewStyleInsetGrouped) return;
+    
+    // 系统只在更新 cell 背景样式时才会重新获取圆角值，所以这里要主动触发一次更新，否则在 cell 已经显示的情况下修改圆角不会立即生效。
+    // 其中 setNeedsUpdateConfiguration 对应新外观下由 UIBackgroundConfiguration 绘制背景圆角的情况，_updateContentClip 对应旧外观下直接设置 cell.layer.cornerRadius 的情况。
+    [self setNeedsUpdateConfiguration];
+    
+    // -[UITableViewCell _updateContentClip]
+    SEL updateContentClipSelector = NSSelectorFromString([NSString qmui_stringByConcat:@"_", @"update", @"ContentClip", nil]);
+    if ([self respondsToSelector:updateContentClipSelector]) {
+        [self qmui_performSelector:updateContentClipSelector withPrimitiveReturnValue:NULL];
+    }
+}
+
+- (CGFloat)qmui_insetGroupedCornerRadius {
+    NSNumber *associatedValue = (NSNumber *)objc_getAssociatedObject(self, &kAssociatedObjectKey_insetGroupedCornerRadius);
+    // 返回 -1 表示没有指定过 cell 级别的圆角值，此时应该跟随 tableView.qmui_insetGroupedCornerRadius
+    return associatedValue ? associatedValue.qmui_CGFloatValue : -1;
+}
+
 static char kAssociatedObjectKey_selectedBackgroundColor;
 - (void)setQmui_selectedBackgroundColor:(UIColor *)qmui_selectedBackgroundColor {
     objc_setAssociatedObject(self, &kAssociatedObjectKey_selectedBackgroundColor, qmui_selectedBackgroundColor, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -258,7 +271,7 @@ static char kAssociatedObjectKey_selectedBackgroundColor;
         return self.accessoryView;
     }
     
-    // UITableViewCellAccessoryDetailDisclosureButton 在 iOS 13 及以上是分开的两个 accessoryView，以 NSSet 的形式存在这个私有接口里。而 iOS 12 及以下是以一个 UITableViewCellDetailDisclosureView 的 UIControl 存在。
+    // UITableViewCellAccessoryDetailDisclosureButton 是分开的两个 accessoryView，以 NSSet 的形式存在这个私有接口里。
     NSSet<UIView *> *accessoryViews = [self qmui_valueForKey:@"_existingSystemAccessoryViews"];
     if ([accessoryViews isKindOfClass:NSSet.class] && accessoryViews.count) {
         UIView *leftView = nil;
@@ -318,91 +331,52 @@ static char kAssociatedObjectKey_configureReorderingStyleBlock;
             });
             
             Class constants = NSClassFromString([NSString qmui_stringByConcat:@"UITable", @"Constants", @"_", @"IOS"]);
-            if (@available(iOS 14.0, *)) {
-                
-                // - [UITableViewCell _setConstants:]
-                // - (void) _setConstants:(id)arg1; (0x10c36d360)
-                OverrideImplementation([UITableViewCell class], NSSelectorFromString([NSString qmui_stringByConcat:@"_", @"set", @"Constants", @":", nil]), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
-                    return ^(UITableViewCell *selfObject, NSObject *firstArgv) {
-                        
-                        [firstArgv qmui_bindObjectWeakly:selfObject forKey:kCellKey];
-                        
-                        // call super
-                        void (*originSelectorIMP)(id, SEL, NSObject *);
-                        originSelectorIMP = (void (*)(id, SEL, NSObject *))originalIMPProvider();
-                        originSelectorIMP(selfObject, originCMD, firstArgv);
-                    };
-                });
-                
-                // - [UITableConstants_IOS defaultAlphaForReorderingCell]
-                OverrideImplementation(constants, NSSelectorFromString([NSString qmui_stringByConcat:@"default", @"Alpha", @"ForReorderingCell", nil]), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
-                    return ^CGFloat(NSObject *selfObject) {
-                        // call super
-                        CGFloat (*originSelectorIMP)(id, SEL);
-                        originSelectorIMP = (CGFloat (*)(id, SEL))originalIMPProvider();
-                        CGFloat result = originSelectorIMP(selfObject, originCMD);
-                        
-                        UITableViewCell *cell = [selfObject qmui_getBoundObjectForKey:kCellKey];
-                        if (cell.qmui_configureReorderingStyleBlock) {
-                            return 1;
-                        }
-                        return result;
-                    };
-                });
-                
-                // - (BOOL) reorderingCellWantsShadows; (0x109f44dbc)
-                OverrideImplementation(constants, NSSelectorFromString([NSString qmui_stringByConcat:@"reordering", @"Cell", @"WantsShadows", nil]), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
-                    return ^BOOL(NSObject *selfObject) {
-                        // call super
-                        BOOL (*originSelectorIMP)(id, SEL);
-                        originSelectorIMP = (BOOL (*)(id, SEL))originalIMPProvider();
-                        BOOL result = originSelectorIMP(selfObject, originCMD);
-                        
-                        UITableViewCell *cell = [selfObject qmui_getBoundObjectForKey:kCellKey];
-                        if (cell.qmui_configureReorderingStyleBlock) {
-                            return NO;
-                        }
-                        return result;
-                    };
-                });
-                
-            } else {
-                
-                // - (double) defaultAlphaForReorderingCell:(id)arg1 inTableView:(id)arg2; (0x1174286d7)
-                OverrideImplementation(constants, NSSelectorFromString([NSString qmui_stringByConcat:@"default", @"Alpha", @"ForReorderingCell:", @"inTableView:", nil]), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
-                    return ^CGFloat(NSObject *selfObject, UITableViewCell *cell, UITableView *tableView) {
-                        
-                        // call super
-                        CGFloat (*originSelectorIMP)(id, SEL, UITableViewCell *, UITableView *);
-                        originSelectorIMP = (CGFloat (*)(id, SEL, UITableViewCell *, UITableView *))originalIMPProvider();
-                        CGFloat result = originSelectorIMP(selfObject, originCMD, cell, tableView);
-                        
-                        if (cell.qmui_configureReorderingStyleBlock) {
-                            return 1;
-                        }
-                        
-                        return result;
-                    };
-                });
-                
-                // - (BOOL) reorderingCellWantsShadows:(id)arg1 inTableView:(id)arg2; (0x1155d86e5)
-                OverrideImplementation(constants, NSSelectorFromString([NSString qmui_stringByConcat:@"reordering", @"Cell", @"WantsShadows:", @"inTableView:", nil]), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
-                    return ^BOOL(NSObject *selfObject, UITableViewCell *cell, UITableView *tableView) {
-                        
-                        // call super
-                        BOOL (*originSelectorIMP)(id, SEL, UITableViewCell *, UITableView *);
-                        originSelectorIMP = (BOOL (*)(id, SEL, UITableViewCell *, UITableView *))originalIMPProvider();
-                        BOOL result = originSelectorIMP(selfObject, originCMD, cell, tableView);
-                        
-                        if (cell.qmui_configureReorderingStyleBlock) {
-                            return NO;
-                        }
-                        
-                        return result;
-                    };
-                });
-            }
             
+            // - [UITableViewCell _setConstants:]
+            // - (void) _setConstants:(id)arg1; (0x10c36d360)
+            OverrideImplementation([UITableViewCell class], NSSelectorFromString([NSString qmui_stringByConcat:@"_", @"set", @"Constants", @":", nil]), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+                return ^(UITableViewCell *selfObject, NSObject *firstArgv) {
+                    
+                    [firstArgv qmui_bindObjectWeakly:selfObject forKey:kCellKey];
+                    
+                    // call super
+                    void (*originSelectorIMP)(id, SEL, NSObject *);
+                    originSelectorIMP = (void (*)(id, SEL, NSObject *))originalIMPProvider();
+                    originSelectorIMP(selfObject, originCMD, firstArgv);
+                };
+            });
+            
+            // - [UITableConstants_IOS defaultAlphaForReorderingCell]
+            OverrideImplementation(constants, NSSelectorFromString([NSString qmui_stringByConcat:@"default", @"Alpha", @"ForReorderingCell", nil]), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+                return ^CGFloat(NSObject *selfObject) {
+                    // call super
+                    CGFloat (*originSelectorIMP)(id, SEL);
+                    originSelectorIMP = (CGFloat (*)(id, SEL))originalIMPProvider();
+                    CGFloat result = originSelectorIMP(selfObject, originCMD);
+                    
+                    UITableViewCell *cell = [selfObject qmui_getBoundObjectForKey:kCellKey];
+                    if (cell.qmui_configureReorderingStyleBlock) {
+                        return 1;
+                    }
+                    return result;
+                };
+            });
+            
+            // - (BOOL) reorderingCellWantsShadows; (0x109f44dbc)
+            OverrideImplementation(constants, NSSelectorFromString([NSString qmui_stringByConcat:@"reordering", @"Cell", @"WantsShadows", nil]), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+                return ^BOOL(NSObject *selfObject) {
+                    // call super
+                    BOOL (*originSelectorIMP)(id, SEL);
+                    originSelectorIMP = (BOOL (*)(id, SEL))originalIMPProvider();
+                    BOOL result = originSelectorIMP(selfObject, originCMD);
+                    
+                    UITableViewCell *cell = [selfObject qmui_getBoundObjectForKey:kCellKey];
+                    if (cell.qmui_configureReorderingStyleBlock) {
+                        return NO;
+                    }
+                    return result;
+                };
+            });
             
         } oncePerIdentifier:@"QMUI_configureReordering"];
     }

@@ -71,7 +71,12 @@ static NSString * const kQMUIUserInterfaceStyleWillChangeSelectorsKey = @"qmui_u
                 void (*originSelectorIMP)(id, SEL, UITraitCollection *, id <UIViewControllerTransitionCoordinator>);
                 originSelectorIMP = (void (*)(id, SEL, UITraitCollection *, id <UIViewControllerTransitionCoordinator>))originalIMPProvider();
                 originSelectorIMP(selfObject, originCMD, traitCollection, coordinator);
-                
+
+                // 由于 Keyboard 可以通过 keyboardAppearance 来控制 userInterfaceStyle 的 Dark/Light，不一定和系统一样，这里要过滤掉
+                if ([selfObject isKindOfClass:NSClassFromString(@"UIRemoteKeyboardWindow")] || [selfObject isKindOfClass:NSClassFromString(@"UITextEffectsWindow")]) {
+                    return;
+                }
+
                 BOOL snapshotFinishedOnBackground = traitCollection.userInterfaceLevel == UIUserInterfaceLevelElevated && UIApplication.sharedApplication.applicationState == UIApplicationStateBackground;
                 // 进入后台且完成截图了就不继续去响应 style 变化（实测 iOS 13.0 iPad 进入后台并完成截图后，仍会多次改变 style，但是系统并没有调用界面的相关刷新方法）
                 if (selfObject.windowScene && !snapshotFinishedOnBackground) {
@@ -86,7 +91,7 @@ static NSString * const kQMUIUserInterfaceStyleWillChangeSelectorsKey = @"qmui_u
                             UIWindow *window = [windows pointerAtIndex:i];
                             // 例如用 UIWindow 方式显示的弹窗，在消失后，在 windows 数组里会残留一个 nil 的位置，这里过滤掉，否则会导致 App 从桌面唤醒时无法立即显示正确的 style
                             if (!window) {
-                                continue;;
+                                continue;
                             }
                             
                             // 由于 Keyboard 可以通过 keyboardAppearance 来控制 userInterfaceStyle 的 Dark/Light，不一定和系统一样，这里要过滤掉
@@ -108,6 +113,11 @@ static NSString * const kQMUIUserInterfaceStyleWillChangeSelectorsKey = @"qmui_u
                             qmui_lastNotifiedUserInterfaceStyle = traitCollection.userInterfaceStyle;
                             [self _qmui_notifyUserInterfaceStyleWillChangeEvents:traitCollection];
                         }
+                    } else if (!firstValidatedWindow) {
+                        // 所有 window 都指定了 overrideUserInterfaceStyle，虽然不需要发送通知，
+                        // 但仍需保持 qmui_lastNotifiedUserInterfaceStyle 与系统真实外观同步，
+                        // 否则后续取消 override 恢复跟随系统时，会因为记录值与系统实际值相同而漏发通知
+                        qmui_lastNotifiedUserInterfaceStyle = traitCollection.userInterfaceStyle;
                     }
                 }
             };

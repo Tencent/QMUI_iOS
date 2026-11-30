@@ -14,7 +14,9 @@
 //
 
 #import "QMUIPopupMenuView.h"
+#import "QMUIPopupMenuGlassPresenter.h"
 #import "QMUICore.h"
+#import "QMUILog.h"
 #import "UIView+QMUI.h"
 #import "CALayer+QMUI.h"
 #import "NSArray+QMUI.h"
@@ -104,6 +106,14 @@
 @end
 
 @interface QMUIPopupMenuView ()<QMUITableViewDataSource, QMUITableViewDelegate>
+
+/// 业务是否显式设置过 usesLiquidGlass，没设置过则跟随实时的 IS_LIQUID_GLASS
+@property(nonatomic, assign) BOOL hasCustomUsesLiquidGlass;
+
+@property(nonatomic, assign) BOOL usingLiquidGlass;
+
+/// 液态玻璃模式的桥接器，懒加载，只在真的要走玻璃模式时才创建
+@property(nonatomic, strong, nullable) QMUIPopupMenuGlassPresenter *glassPresenter;
 @end
 
 @interface QMUIPopupMenuView (UIAppearance)
@@ -112,6 +122,9 @@
 @end
 
 @implementation QMUIPopupMenuView
+
+// usesLiquidGlass 的 getter/setter 都是自定义实现，所以需要手动指定 ivar
+@synthesize usesLiquidGlass = _usesLiquidGlass;
 
 - (void)setItems:(NSArray<__kindof QMUIPopupMenuItem *> *)items {
     _items = items;
@@ -243,12 +256,21 @@ EndIgnoreClangWarning
 
 - (void)reload {
     [self.tableView reloadData];
+    // 浮层没显示时不需要更新布局，但标志位必须在这里就复位，否则它会一直卡在 YES，
+    // 导致后续所有的 setNeedsReload 都被直接 return 掉，表现为「改了属性但菜单一直不刷新」
+    _shouldInvalidateLayout = NO;
     if (self.isShowing) {
-        [self updateLayout];// updateLayout 的 super 实现里会把 _shouldInvalidateLayout 置为 NO
+        [self updateLayout];// updateLayout 的 super 实现里也会把 _shouldInvalidateLayout 置为 NO
     }
 }
 
 - (void)updateLayout {
+    if (self.usingLiquidGlass && self.glassPresenter.isShowing) {
+        // 玻璃模式下 self.frame 没有意义（内容已经被系统菜单接管），只需要重新计算面板的大小
+        [self.glassPresenter updatePanelSize];
+        _shouldInvalidateLayout = NO;
+        return;
+    }
     [self setNeedsLayout];
     [self layoutIfNeeded];
     [super updateLayout];
@@ -475,6 +497,79 @@ EndIgnoreClangWarning
     return height > 0 ? height : CGFLOAT_MIN;
 }
 
+#pragma mark - 液态玻璃
+
+- (BOOL)usesLiquidGlass {
+    // IS_LIQUID_GLASS 是运行时实时判断的（业务可以通过 QMUIHelper.qmui_liquidGlassEnabledProvider 后注入），
+    // 所以默认值不能在 didInitialize 里固化，只能每次读取时才求值
+    return self.hasCustomUsesLiquidGlass ? _usesLiquidGlass : IS_LIQUID_GLASS;
+}
+
+- (void)setUsesLiquidGlass:(BOOL)usesLiquidGlass {
+    self.hasCustomUsesLiquidGlass = YES;
+    _usesLiquidGlass = usesLiquidGlass;
+}
+
+- (void)showWithAnimated:(BOOL)animated completion:(void (^)(BOOL))completion {
+    if ([self prepareGlassPresentationIfNeeded]) {
+        // 必须在 presenter 真正开始展示之前就置位：presenter 在 show 的过程中就要测量面板尺寸，
+        // 那一步会触发 item 的构建并回调到 itemViewConfigurationHandler 等 block，
+        // 业务在这些 block 里需要能通过 aMenuView.usingLiquidGlass 读到本次展示的真实形态
+        self.usingLiquidGlass = YES;
+        if ([self.glassPresenter showWithCompletion:completion]) {
+            return;
+        }
+        // 走到这里说明拿不到承载菜单的 window，回退到自绘
+        self.usingLiquidGlass = NO;
+    }
+    self.usingLiquidGlass = NO;
+    [super showWithAnimated:animated completion:completion];
+}
+
+- (void)hideWithAnimated:(BOOL)animated completion:(void (^)(BOOL))completion {
+    if (self.usingLiquidGlass) {
+        [self.glassPresenter hideWithCompletion:completion];
+        return;
+    }
+    [super hideWithAnimated:animated completion:completion];
+}
+
+- (BOOL)isShowing {
+    if (self.usingLiquidGlass) {
+        return self.glassPresenter.isShowing;
+    }
+    return [super isShowing];
+}
+
+/// 本次展示能否走玻璃模式，任一条件不满足都静默回退到自绘实现，行为与改造前完全一致
+- (BOOL)prepareGlassPresentationIfNeeded {
+    if (!self.usesLiquidGlass) return NO;
+    
+    // usesLiquidGlass 的默认值跟随 IS_LIQUID_GLASS，也即业务没碰过这个属性时它也可能是 YES，
+    // 此时回退到自绘是预期内的默认行为，不该打扰业务；只有业务显式要求用玻璃却没能如愿时才值得告警
+    BOOL shouldWarn = self.hasCustomUsesLiquidGlass;
+    
+    if (self.superview) {
+        // addSubview 模式固定走自绘：系统菜单由系统独立呈现，无法跟随业务的 view 一起转场，没有折中方案
+        if (shouldWarn) {
+            QMUILogWarn(NSStringFromClass(self.class), @"%@ 已经被 addSubview: 添加到 %@ 上，usesLiquidGlass 不生效，将以自绘的形式展示", NSStringFromClass(self.class), NSStringFromClass(self.superview.class));
+        }
+        return NO;
+    }
+    
+    if (![QMUIPopupMenuGlassPresenter isSupported]) {
+        if (shouldWarn) {
+            QMUILogWarn(NSStringFromClass(self.class), @"%@ 当前环境不支持液态玻璃模式，将以自绘的形式展示", NSStringFromClass(self.class));
+        }
+        return NO;
+    }
+    
+    if (!self.glassPresenter) {
+        self.glassPresenter = [[QMUIPopupMenuGlassPresenter alloc] initWithMenuView:self];
+    }
+    return YES;
+}
+
 #pragma mark - (UISubclassingHooks)
 
 - (void)didInitialize {
@@ -490,6 +585,7 @@ EndIgnoreClangWarning
     self.tableView.showsHorizontalScrollIndicator = NO;
     self.tableView.showsVerticalScrollIndicator = NO;
     self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    self.tableView.insetsContentViewsToSafeArea = NO;
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
     self.tableView.backgroundColor = nil;
     self.tableView.tableHeaderView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, CGFLOAT_MIN)];
@@ -553,6 +649,18 @@ EndIgnoreClangWarning
 
 - (void)layoutSubviews {
     [super layoutSubviews];
+    [self layoutSubviewsInContentView];
+}
+
+@end
+
+#pragma mark - 液态玻璃
+
+@implementation QMUIPopupMenuView (QMUIPopupMenuGlassPresenter)
+
+// 玻璃模式下 contentView 被搬进了系统菜单，不再由 self.layoutSubviews 驱动，所以把 contentView 内部的布局独立出来，
+// 以便 presenter 的宿主容器也能复用同一套布局逻辑。
+- (void)layoutSubviewsInContentView {
     CGRect contentRect = self.contentView.bounds;
     if (self.bottomAccessoryView) {
         CGSize accessoryViewSize = [self.bottomAccessoryView sizeThatFits:CGSizeMake(CGRectGetWidth(contentRect), CGFLOAT_MAX)];
@@ -560,6 +668,10 @@ EndIgnoreClangWarning
         contentRect = CGRectSetHeight(contentRect, CGRectGetMinY(self.bottomAccessoryView.frame));
     }
     self.tableView.frame = contentRect;
+}
+
+- (void)handleGlassPresentationFailure {
+    self.usingLiquidGlass = NO;
 }
 
 @end

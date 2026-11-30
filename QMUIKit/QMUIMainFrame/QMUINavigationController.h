@@ -18,6 +18,8 @@
 
 @interface QMUINavigationController : UINavigationController
 
+/// 是否应该自动保护那种“上一次转场动画尚未结束就开启下一次转场动画”的场景，不保护的话可能会导致导航错乱
+@property(nonatomic, assign) BOOL shouldProtectTransitionAnimation;
 @end
 
 @interface QMUINavigationController (UISubclassingHooks)
@@ -77,7 +79,12 @@ poppingByInteractiveGestureRecognizer:(nullable UIScreenEdgePanGestureRecognizer
  *
  *  在 ARC 环境下，viewController 可能被放在 autorelease 池中，因此 viewController 被pop后不一定立即被销毁，所以一些对实时性要求很高的内存管理逻辑可以写在这里（而不是写在dealloc内）
  *
- *  @warning 不要尝试将 willPopInNavigationControllerWithAnimated: 视为点击返回按钮的回调，因为导致 viewController 被 pop 的情况不止点击返回按钮这一途径。系统的返回按钮是无法添加回调的，只能使用自定义的返回按钮。
+ *  @warning 不要尝试将 willPopInNavigationControllerWithAnimated: 视为点击返回按钮的回调，因为导致 viewController 被 pop 的情况不止点击返回按钮这一途径。
+ *  如果需要拦截返回按钮的点击，请实现 UINavigationControllerBackButtonHandlerProtocol 的
+ *  shouldPopViewControllerByBackButtonOrPopGesture:（声明在 UINavigationController+QMUI.h）。
+ *  它对系统返回按钮和手势返回都生效，返回 NO 即可阻止 pop，因此可以在里面执行任意自定义逻辑
+ *  （例如弹窗二次确认、让 webView 执行后退而不是 pop）来替代原本点击返回按钮的行为，
+ *  不需要为此改用自定义返回按钮。
  */
 - (void)willPopInNavigationControllerWithAnimated:(BOOL)animated;
 
@@ -124,6 +131,23 @@ poppingByInteractiveGestureRecognizer:(nullable UIScreenEdgePanGestureRecognizer
 
 /// 设置当前导航栏的 UIBarButtonItem 的 tintColor，默认为NavBarTintColor
 - (nullable UIColor *)qmui_navigationBarTintColor;
+
+/// 设置当前导航栏磨砂的前景色，对应 UINavigationBar.qmui_effectForegroundColor。返回 nil 表示不使用纯色前景。
+/// @note 与 qmui_navigationBarEffectForegroundGradientColors 互斥，两者都声明时以渐变优先。
+/// @note AutomaticCustomNavigationBarTransitionStyle 会把这些方法返回的值作为「该界面导航栏样式」的一部分来比较，从而决定是否需要自定义转场。若业务绕过这些方法、直接对 navigationBar 实例赋值，则转场判断无法感知（与 barTintColor、backgroundImage 等既有方法一样）。
+- (nullable UIColor *)qmui_navigationBarEffectForegroundColor;
+
+/// 设置当前导航栏磨砂的前景渐变颜色，对应 UINavigationBar.qmui_effectForegroundGradientColors。返回 nil 或空数组表示不使用渐变。
+- (nullable NSArray<UIColor *> *)qmui_navigationBarEffectForegroundGradientColors;
+
+/// 对应 UINavigationBar.qmui_effectForegroundGradientLocations，未实现时由系统均分。
+- (nullable NSArray<NSNumber *> *)qmui_navigationBarEffectForegroundGradientLocations;
+
+/// 对应 UINavigationBar.qmui_effectForegroundGradientStartPoint，未实现时为 (0.5, 0)。
+- (CGPoint)qmui_navigationBarEffectForegroundGradientStartPoint;
+
+/// 对应 UINavigationBar.qmui_effectForegroundGradientEndPoint，未实现时为 (0.5, 1)。
+- (CGPoint)qmui_navigationBarEffectForegroundGradientEndPoint;
 
 /// 设置系统返回按钮title，如果返回nil则使用系统默认的返回按钮标题。当实现了这个方法时，会无视配置表 NeedsBackBarButtonItemTitle 的值
 - (nullable NSString *)qmui_backBarButtonItemTitleWithPreviousViewController:(nullable UIViewController *)viewController;

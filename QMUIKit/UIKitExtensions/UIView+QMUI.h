@@ -50,6 +50,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// 当你引入了 QMUINavigationButton，它会使 UIBarButtonItem.customView 也可使用 qmui_outsideEdge（默认不可以，因为 customView 的父容器和 customView 一样大，所以 UINavigationBar 感知不到 customView 有 qmui_outsideEdge）。
 @property(nonatomic,assign) UIEdgeInsets qmui_outsideEdge;
 
+/// 判断当前 view 是否处于某个类型的 view Class 内（例如某个输入框内）
+- (BOOL)qmui_isSubviewsOfClass:(Class)viewClass;
+
 /**
  移除当前所有 subviews
  */

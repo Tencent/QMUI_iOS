@@ -36,7 +36,7 @@ CGSizeFlatSpecificScale(CGSize size, float scale) {
     dispatch_once(&onceToken, ^{
         
         ExtendImplementationOfNonVoidMethodWithoutArguments([UIImage class], @selector(description), NSString *, ^NSString *(UIImage *selfObject, NSString *originReturnValue) {
-            return ([NSString stringWithFormat:@"%@, scale = %@", originReturnValue, @(selfObject.scale)]);
+            return ([NSString stringWithFormat:@"%@, scale = %@%@", originReturnValue, @(selfObject.scale), (selfObject.qmui_name.length ? [NSString stringWithFormat:@", name = %@", selfObject.qmui_name] : @"")]);
         });
         
         OverrideImplementation([UIImage class], @selector(resizableImageWithCapInsets:resizingMode:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
@@ -194,10 +194,7 @@ static NSString * const kQMUIImageNameKey = @"kQMUIImageNameKey";
 }
 
 - (UIImage *)qmui_imageWithTintColor:(UIColor *)tintColor {
-    // iOS 13 的 imageWithTintColor: 方法里并不会去更新 CGImage，所以通过它更改了图片颜色后再获取到的 CGImage 依然是旧的，因此暂不使用
-//    if (@available(iOS 13.0, *)) {
-//        return [self imageWithTintColor:tintColor];
-//    }
+    // 系统的 imageWithTintColor: 方法里并不会去更新 CGImage，所以通过它更改了图片颜色后再获取到的 CGImage 依然是旧的，因此不使用
     BOOL opaque = self.qmui_opaque ? tintColor.qmui_alpha >= 1.0 : NO;// 如果图片不透明但 tintColor 半透明，则生成的图片也应该是半透明的
     UIImage *result = [UIImage qmui_imageWithSize:self.size opaque:opaque scale:self.scale actions:^(CGContextRef contextRef) {
         CGContextTranslateCTM(contextRef, 0, self.size.height);
@@ -209,6 +206,12 @@ static NSString * const kQMUIImageNameKey = @"kQMUIImageNameKey";
         CGContextSetFillColorWithColor(contextRef, tintColor.CGColor);
         CGContextFillRect(contextRef, CGRectMakeWithSize(self.size));
     }];
+
+    // 方便在 Lookin 里查看原始图片名
+    NSString *name = self.qmui_name;
+    if (name && ![name isEqualToString:result.qmui_name]) {
+        [result qmui_bindObject:name forKey:kQMUIImageNameKey];
+    }
     
     SEL selector = NSSelectorFromString(@"qmui_generatorSupportsDynamicColor");
     if ([NSStringFromClass(tintColor.class) containsString:@"QMUIThemeColor"] && [UIImage respondsToSelector:selector]) {

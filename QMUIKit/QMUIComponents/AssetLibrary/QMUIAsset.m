@@ -15,7 +15,7 @@
 
 #import "QMUIAsset.h"
 #import <Photos/Photos.h>
-#import <CoreServices/CoreServices.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import "QMUICore.h"
 #import "QMUIAssetsManager.h"
 #import "NSString+QMUI.h"
@@ -42,7 +42,7 @@ static NSString * const kAssetInfoSize = @"size";
         switch (phAsset.mediaType) {
             case PHAssetMediaTypeImage:
                 _assetType = QMUIAssetTypeImage;
-                if ([[phAsset qmui_valueForKey:@"uniformTypeIdentifier"] isEqualToString:(__bridge NSString *)kUTTypeGIF]) {
+                if ([[phAsset qmui_valueForKey:@"uniformTypeIdentifier"] isEqualToString:UTTypeGIF.identifier]) {
                     _assetSubType = QMUIAssetSubTypeGIF;
                 } else {
                     if (phAsset.mediaSubtypes & PHAssetMediaSubtypePhotoLive) {

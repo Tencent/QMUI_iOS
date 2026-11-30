@@ -22,6 +22,7 @@ NS_ASSUME_NONNULL_BEGIN
 @required
 @property(nonatomic, assign) BOOL qmuibar_hasSetEffect;
 @property(nonatomic, assign) BOOL qmuibar_hasSetEffectForegroundColor;
+@property(nonatomic, assign) BOOL qmuibar_hasSetEffectForegroundGradient;
 @property(nonatomic, strong, readonly, nullable) NSArray<UIVisualEffect *> *qmuibar_backgroundEffects;
 - (void)qmuibar_updateEffect;
 @end

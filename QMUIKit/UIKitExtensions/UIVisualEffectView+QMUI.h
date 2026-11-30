@@ -28,6 +28,29 @@ NS_ASSUME_NONNULL_BEGIN
  @note 注意如果开启了系统的“降低透明度”辅助功能开关，此时 qmui_foregroundColor 的效果会变得比较怪异，因此默认会监听 UIAccessibilityIsReduceTransparencyEnabled 的变化，当开启时会强制把 qmui_foregroundColor 改为不透明的，从而屏蔽磨砂的效果。
  */
 @property(nonatomic, strong, nullable) UIColor *qmui_foregroundColor;
+
+/// 前景色所在的 layer，在设置过 qmui_foregroundColor 或 qmui_foregroundGradientColors 之后才创建。
+/// @note 类型为 CAGradientLayer 而不是普通的 CALayer，是为了支持渐变前景。当 colors 为 nil 时，CAGradientLayer 的行为与普通 CALayer 等价（只有 backgroundColor 生效，不会绘制任何渐变），故纯色路径不受影响。
+@property(nonatomic, strong, readonly, nullable) CAGradientLayer *qmui_foregroundLayer;
+
+/**
+ 磨砂的前景渐变颜色，从上到下（默认方向）依次绘制，用法同 CAGradientLayer.colors。默认为 nil。
+ 
+ 与 qmui_foregroundColor 互斥，后设置的生效：设置渐变时会清空 qmui_foregroundColor（表现为把 layer.backgroundColor 置 nil，避免纯色盖住渐变），反之设置 qmui_foregroundColor 时会清空渐变。若两者都为空，则前景 layer 隐藏。
+ 
+ @note 渐变里各段的颜色同样需要是半透明的，才能透出背后的磨砂。
+ @note 开启系统的“降低透明度”辅助功能时，渐变各段颜色会被强制改为不透明，与 qmui_foregroundColor 的处理保持一致。
+ */
+@property(nonatomic, strong, nullable) NSArray<UIColor *> *qmui_foregroundGradientColors;
+
+/// 渐变各段颜色的位置，用法同 CAGradientLayer.locations，数量应与 qmui_foregroundGradientColors 一致。默认为 nil（由系统均分）。
+@property(nonatomic, strong, nullable) NSArray<NSNumber *> *qmui_foregroundGradientLocations;
+
+/// 渐变的起点，默认为 (0.5, 0)，即从顶部开始。
+@property(nonatomic, assign) CGPoint qmui_foregroundGradientStartPoint;
+
+/// 渐变的终点，默认为 (0.5, 1)，即到底部结束，从而形成垂直渐变。
+@property(nonatomic, assign) CGPoint qmui_foregroundGradientEndPoint;
 @end
 
 NS_ASSUME_NONNULL_END

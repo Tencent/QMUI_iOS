@@ -135,7 +135,7 @@ QMUISynthesizeCGFloatProperty(lastKeyboardHeight, setLastKeyboardHeight)
 + (CGRect)keyboardRectWithNotification:(NSNotification *)notification {
     NSDictionary *userInfo = [notification userInfo];
     CGRect keyboardRect = [[userInfo objectForKey:UIKeyboardFrameEndUserInfoKey] CGRectValue];
-    // 注意iOS8以下的系统在横屏时得到的rect，宽度和高度相反了，所以不建议直接通过这个方法获取高度，而是使用<code>keyboardHeightWithNotification:inView:</code>，因为在后者的实现里会将键盘的rect转换坐标系，转换过程就会处理横竖屏旋转问题。
+    // 不建议直接通过这个方法获取高度，而是使用<code>keyboardHeightWithNotification:inView:</code>，因为在后者的实现里会将键盘的rect转换坐标系，转换过程就会处理横竖屏旋转问题。
     return keyboardRect;
 }
 
@@ -145,12 +145,14 @@ QMUISynthesizeCGFloatProperty(lastKeyboardHeight, setLastKeyboardHeight)
 
 + (CGFloat)keyboardHeightWithNotification:(nullable NSNotification *)notification inView:(nullable UIView *)view {
     CGRect keyboardRect = [self keyboardRectWithNotification:notification];
-    // iOS 13 分屏键盘 x 不是 0，不知道是系统 BUG 还是故意这样，先这样保护，再观察一下后面的 beta 版本
+    // 分屏键盘 x 不是 0，不知道是系统 BUG 还是故意这样，先这样保护，再观察一下后面的 beta 版本
     if (IS_SPLIT_SCREEN_IPAD && keyboardRect.origin.x > 0) {
         keyboardRect.origin.x = 0;
     }
     if (!view) { return CGRectGetHeight(keyboardRect); }
-    CGRect keyboardRectInView = [view convertRect:keyboardRect fromCoordinateSpace:UIScreen.mainScreen.coordinateSpace];
+    // 多屏适配（iPhone Duo）：键盘 frame 属于发起方 window 所在的 screen，不一定是 mainScreen；取不到时回落 mainScreen
+    UIScreen *screen = view.window.windowScene.screen ?: UIScreen.mainScreen;
+    CGRect keyboardRectInView = [view convertRect:keyboardRect fromCoordinateSpace:screen.coordinateSpace];
     CGRect keyboardVisibleRectInView = CGRectIntersection(view.bounds, keyboardRectInView);
     CGFloat resultHeight = CGRectIsValidated(keyboardVisibleRectInView) ? CGRectGetHeight(keyboardVisibleRectInView) : 0;
     return resultHeight;
@@ -322,6 +324,15 @@ static CGFloat pixelOne = -1.0f;
             @"iPhone17,2" : @"iPhone 16 Pro Max",
             @"iPhone17,3" : @"iPhone 16",
             @"iPhone17,4" : @"iPhone 16 Plus",
+            @"iPhone17,5" : @"iPhone 16e",
+            @"iPhone18,1" : @"iPhone 17 Pro",
+            @"iPhone18,2" : @"iPhone 17 Pro Max",
+            @"iPhone18,3" : @"iPhone 17",
+            @"iPhone18,4" : @"iPhone Air",
+            @"iPhone19,2" : @"iPhone 18 Pro",
+            @"iPhone19,3" : @"iPhone 18 Pro Max",
+            @"iPhone19,4" : @"iPhone Duo",
+            @"iPhone19,7" : @"iPhone 18 Pro Max",
             
             @"iPad1,1" : @"iPad 1",
             @"iPad2,1" : @"iPad 2 (WiFi)",
@@ -402,6 +413,14 @@ static CGFloat pixelOne = -1.0f;
             @"iPad14,9" : @"iPad Air 6th Gen",
             @"iPad14,10" : @"iPad Air 7th Gen",
             @"iPad14,11" : @"iPad Air 7th Gen",
+            @"iPad15,3" : @"iPad Air 11 inch 7th Gen",
+            @"iPad15,4" : @"iPad Air 11 inch 7th Gen",
+            @"iPad15,5" : @"iPad Air 13 inch 7th Gen",
+            @"iPad15,6" : @"iPad Air 13 inch 7th Gen",
+            @"iPad15,7" : @"iPad 11th Gen",
+            @"iPad15,8" : @"iPad 11th Gen",
+            @"iPad16,1" : @"iPad mini 7th Gen",
+            @"iPad16,2" : @"iPad mini 7th Gen",
             @"iPad16,3" : @"iPad Pro 11 inch 5th Gen",
             @"iPad16,4" : @"iPad Pro 11 inch 5th Gen",
             @"iPad16,5" : @"iPad Pro 12.9 inch 7th Gen",
@@ -462,6 +481,19 @@ static CGFloat pixelOne = -1.0f;
             @"Watch7,3" : @"Apple Watch Series 9 41mm case (GPS+Cellular)",
             @"Watch7,4" : @"Apple Watch Series 9 45mm case (GPS+Cellular)",
             @"Watch7,5" : @"Apple Watch Ultra 2",
+            @"Watch7,8" : @"Apple Watch Series 10 42mm case (GPS)",
+            @"Watch7,9" : @"Apple Watch Series 10 46mm case (GPS)",
+            @"Watch7,10" : @"Apple Watch Series 10 42mm case (GPS+Cellular)",
+            @"Watch7,11" : @"Apple Watch Series 10 46mm case (GPS+Cellular)",
+            @"Watch7,12" : @"Apple Watch Ultra 3 49mm case",
+            @"Watch7,13" : @"Apple Watch SE 3 40mm case",
+            @"Watch7,14" : @"Apple Watch SE 3 44mm case",
+            @"Watch7,15" : @"Apple Watch SE 3 40mm case (GPS+Cellular)",
+            @"Watch7,16" : @"Apple Watch SE 3 44mm case (GPS+Cellular)",
+            @"Watch7,17" : @"Apple Watch Series 11 42mm case",
+            @"Watch7,18" : @"Apple Watch Series 11 46mm case",
+            @"Watch7,19" : @"Apple Watch Series 11 42mm case (GPS+Celllular)",
+            @"Watch7,20" : @"Apple Watch Series 11 46mm case (GPS+Celllular)",
             
             @"AudioAccessory1,1" : @"HomePod",
             @"AudioAccessory1,2" : @"HomePod",
@@ -517,7 +549,12 @@ static NSInteger isSimulator = -1;
 #if TARGET_OS_SIMULATOR
         isSimulator = 1;
 #else
-        isSimulator = 0;
+        // Xcode 27.1 可能出现 TARGET_OS_SIMULATOR 编译期尚未定义的问题，所以这里再做个兜底
+        if ([NSProcessInfo processInfo].environment[@"SIMULATOR_UDID"] != nil) {
+            isSimulator = 1;
+        } else {
+            isSimulator = 0;
+        }
 #endif
     }
     return isSimulator > 0;
@@ -525,15 +562,17 @@ static NSInteger isSimulator = -1;
 
 
 + (BOOL)isMac {
-    if (@available(iOS 14.0, *)) {
-        return [NSProcessInfo processInfo].isiOSAppOnMac || [NSProcessInfo processInfo].isMacCatalystApp;
-    }
-    return [NSProcessInfo processInfo].isMacCatalystApp;
+    return [NSProcessInfo processInfo].isiOSAppOnMac || [NSProcessInfo processInfo].isMacCatalystApp;
 }
 
 static NSInteger isNotchedScreen = -1;
 + (BOOL)isNotchedScreen {
     if (isNotchedScreen < 0) {
+        // 灵动岛机型必定是全面屏。且实测 iPhone 18 Pro / Pro Max（iOS 27.0）横屏启动时下面的 peripheryInsets 与临时 window 检测均会误判为 0，这里先行短路
+        if ([QMUIHelper isDynamicIslandDevice]) {
+            isNotchedScreen = 1;
+            return YES;
+        }
         /*
          检测方式解释/测试要点：
          1. iOS 11 与 iOS 12 可能行为不同，所以要分别测试。
@@ -541,6 +580,7 @@ static NSInteger isNotchedScreen = -1;
          3. iOS 12 下，在非第2点里提到的情况下，iPhone、iPad 均可通过 UIScreen -_peripheryInsets 方法的返回值区分，但如果满足了第2点，则 iPad 无法使用这个方法，这种情况下要依赖第4点。
          4. iOS 12 下，不管是否满足第2点，不管是什么设备类型，均可以通过一个满屏的 UIWindow 的 rootViewController.view.frame.origin.y 的值来区分，如果是非全面屏，这个值必定为20，如果是全面屏，则可能是24或44等不同的值。但由于创建 UIWindow、UIViewController 等均属于较大消耗，所以只在前面的步骤无法区分的情况下才会使用第4点。
          5. 对于第4点，经测试与当前设备的方向、是否有勾选 project 里的 General - Hide status bar、当前是否处于来电模式的状态栏这些都没关系。
+         6. 对于非全面屏的 iPad，如果 App 以 Slide Over 或台前调度（Stage Manager）模式运行，App 的上下一定会有 safeAreaInsets 存在，此时应当识别为全面屏。
          */
         SEL peripheryInsetsSelector = NSSelectorFromString([NSString stringWithFormat:@"_%@%@", @"periphery", @"Insets"]);
         UIEdgeInsets peripheryInsets = UIEdgeInsetsZero;
@@ -564,16 +604,14 @@ static NSInteger isNotchedScreen = -1;
 }
 
 + (BOOL)isRegularScreen {
-    if ([@[
-        @"iPhone 14 Pro",
-        @"iPhone 15",
-        @"iPhone 16",
+    if (self.isIPad) return YES;
+    if (IS_ZOOMEDMODE) return NO;
+    return [@[
+        @"Max",
+        @"Plus",
     ] qmui_firstMatchWithBlock:^BOOL(NSString *item) {
-        return [QMUIHelper.deviceName hasPrefix:item];
-    }]) {
-        return YES;
-    }
-    return [self isIPad] || (!IS_ZOOMEDMODE && ([self is67InchScreenAndiPhone14Later] || [self is67InchScreen] || [self is65InchScreen] || [self is61InchScreen] || [self is55InchScreen]));
+        return [QMUIHelper.deviceName containsString:item];
+    }];
 }
 
 static NSInteger is69InchScreen = -1;
@@ -608,6 +646,14 @@ static NSInteger is65InchScreen = -1;
         is65InchScreen = (DEVICE_WIDTH == self.screenSizeFor65Inch.width && DEVICE_HEIGHT == self.screenSizeFor65Inch.height && !QMUIHelper.is61InchScreen) ? 1 : 0;
     }
     return is65InchScreen > 0;
+}
+
+static NSInteger is65InchScreenAndAir = -1;
++ (BOOL)is65InchScreenAndAir {
+    if (is65InchScreenAndAir < 0) {
+        is65InchScreenAndAir = (DEVICE_WIDTH == self.screenSizeFor65InchAndAir.width && DEVICE_HEIGHT == self.screenSizeFor65InchAndAir.height) ? 1 : 0;
+    }
+    return is65InchScreenAndAir > 0;
 }
 
 static NSInteger is63InchScreen = -1;
@@ -708,6 +754,10 @@ static NSInteger is35InchScreen = -1;
     return CGSizeMake(414, 896);
 }
 
++ (CGSize)screenSizeFor65InchAndAir {
+    return CGSizeMake(420, 912);
+}
+
 + (CGSize)screenSizeFor61InchAndiPhone14ProLater {
     return CGSizeMake(393, 852);
 }
@@ -755,8 +805,14 @@ static CGFloat preferredLayoutWidth = -1;
                                         @([self screenSizeFor58Inch].width),
                                         @([self screenSizeFor40Inch].width)];
         preferredLayoutWidth = SCREEN_WIDTH;
-        UIWindow *window = UIApplication.sharedApplication.delegate.window ?: [[UIWindow alloc] init];// iOS 9 及以上的系统，新 init 出来的 window 自动被设置为当前 App 的宽度
-        CGFloat windowWidth = CGRectGetWidth(window.bounds);
+        CGFloat windowWidth = 0;
+        UIWindowScene *windowScene = QMUIHelper.qmui_activeWindowScene;
+        if (windowScene) {
+            windowWidth = CGRectGetWidth(windowScene.coordinateSpace.bounds);
+        } else {
+            UIWindow *window = UIApplication.sharedApplication.delegate.window ?: [[UIWindow alloc] init];// 新 init 出来的 window 自动被设置为当前 App 的宽度
+            windowWidth = CGRectGetWidth(window.bounds);
+        }
         for (NSInteger i = 0; i < widths.count; i++) {
             if (windowWidth <= widths[i].qmui_CGFloatValue) {
                 preferredLayoutWidth = widths[i].qmui_CGFloatValue;
@@ -773,49 +829,96 @@ static CGFloat preferredLayoutWidth = -1;
     }
     
     if ([self isIPad]) {
-        return UIEdgeInsetsMake(24, 0, 20, 0);
+        UIEdgeInsets insets = UIEdgeInsetsMake(24, 0, 20, 0);
+        if (@available(iOS 18.0, *)) {
+            insets.bottom = 25;
+        }
+        if (@available(iOS 26.0, *)) {
+            // 这些值是新外观下的表现，必须以 IS_LIQUID_GLASS 为准而非系统版本：
+            // 业务可能在 iOS 26+ 上运行时切换回旧外观，此时应保持上面的旧版数值。
+            if (IS_LIQUID_GLASS) {
+                insets.top = 32;
+                if (IS_STAGE_MANAGER_IPAD) {
+                    insets.top = 10;
+                    insets.bottom = 10;
+                } else {
+                    insets.bottom = 20;
+                }
+            }
+        }
+        return insets;
     }
     
     static NSDictionary<NSString *, NSDictionary<NSNumber *, NSValue *> *> *dict;
     if (!dict) {
         dict = @{
+            // iPhone 18 Pro / Pro Max（iPhone19,2 / iPhone19,3 / iPhone19,7，iOS 27.0 实测）。
+            // 竖屏：状态栏 62（safeArea top 116 - 导航栏 54）、Home Indicator 34（bottom 83 - tabBar 49）。
+            // 横屏：灵动岛两侧各 62、底部 Home Indicator 21（实测含栏的运行时 insets 为 {78, 62, 64, 62}，78 = 24 + 导航栏 54，64 = 43 + 21）。
+            // 横屏左右对称是本代与此前机型（左 59/62、右 59/62 但不对称场景）的差异点，注意此前机型的 LandscapeLeft 值即为此对称结构。
+            @"iPhone19,2": @{
+                @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(62, 0, 34, 0)],
+                @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 62, 21, 62)],
+            },
+            @"iPhone19,3": @{
+                @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(62, 0, 34, 0)],
+                @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 62, 21, 62)],
+            },
+            @"iPhone19,7": @{
+                @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(62, 0, 34, 0)],
+                @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 62, 21, 62)],
+            },
+            // iPhone Duo（iPhone19,4 / iOS 27.1 实测）。竖屏值取自内屏竖屏（唯一保留横向栏的姿态）：状态栏 24、Home Indicator 34。
+            // 注意 Duo 大部分姿态下系统栏纵向排列在侧边（实测侧边栏宽约 84，分屏时可能在左缘），safeAreaInsets.bottom 在纵向栏姿态下会失真，
+            // 因此横屏值无法以静态表准确表达，仅作兜底，Duo 上的布局应以运行时 safeAreaInsets 为准。
+            @"iPhone19,4": @{
+                @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(24, 0, 34, 0)],
+                @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 0, 21, 0)],
+            },
             // iPhone 16 Pro
             @"iPhone17,1": @{
                 @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(62, 0, 34, 0)],
                 @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 62, 21, 62)],
+            },
+            @"iPhone17,1-Zoom": @{
+                @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(49, 0, 27, 0)],
+                @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 49, 21, 49)],
             },
             // iPhone 16 Pro Max
             @"iPhone17,2": @{
                 @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(62, 0, 34, 0)],
                 @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 62, 21, 62)],
             },
+            @"iPhone17,2-Zoom": @{
+                @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(53, 0, 29, 0)],
+                @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 53, 21, 53)],
+            },
             // iPhone 16
             @"iPhone17,3": @{
                 @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(59, 0, 34, 0)],
                 @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 59, 21, 59)],
+            },
+            @"iPhone17,3-Zoom": @{
+                @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(48, 0, 27 + PixelOne * 2, 0)],
+                @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 48, 21, 48)],
             },
             // iPhone 16 Plus
             @"iPhone17,4": @{
                 @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(59, 0, 34, 0)],
                 @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 59, 21, 59)],
             },
-            // iPhone 15
-            @"iPhone15,4": @{
+            @"iPhone17,4-Zoom": @{
+                @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(51, 0, 31, 0)],
+                @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 51, 21, 51)],
+            },
+            // iPhone 16e
+            @"iPhone17,5": @{
                 @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(47, 0, 34, 0)],
                 @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 47, 21, 47)],
             },
-            @"iPhone15,4-Zoom": @{
-                @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(48, 0, 28, 0)],
-                @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 48, 21, 48)],
-            },
-            // iPhone 15 Plus
-            @"iPhone15,5": @{
-                @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(47, 0, 34, 0)],
-                @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 47, 21, 47)],
-            },
-            @"iPhone15,5-Zoom": @{
-                @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(41, 0, 30, 0)],
-                @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 41, 21, 41)],
+            @"iPhone17,5-Zoom": @{
+                @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(39, 0, 28, 0)],
+                @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 39, 21, 39)],
             },
             // iPhone 15 Pro
             @"iPhone16,1": @{
@@ -835,7 +938,24 @@ static CGFloat preferredLayoutWidth = -1;
                 @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(51, 0, 31, 0)],
                 @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 51, 21, 51)],
             },
-            
+            // iPhone 15
+            @"iPhone15,4": @{
+                @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(47, 0, 34, 0)],
+                @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 47, 21, 47)],
+            },
+            @"iPhone15,4-Zoom": @{
+                @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(48, 0, 28, 0)],
+                @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 48, 21, 48)],
+            },
+            // iPhone 15 Plus
+            @"iPhone15,5": @{
+                @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(47, 0, 34, 0)],
+                @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 47, 21, 47)],
+            },
+            @"iPhone15,5-Zoom": @{
+                @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(41, 0, 30, 0)],
+                @(UIInterfaceOrientationLandscapeLeft): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(0, 41, 21, 41)],
+            },
             // iPhone 14
             @"iPhone14,7": @{
                 @(UIInterfaceOrientationPortrait): [NSValue valueWithUIEdgeInsets:UIEdgeInsetsMake(47, 0, 34, 0)],
@@ -973,14 +1093,17 @@ static CGFloat preferredLayoutWidth = -1;
     
     NSString *deviceKey = [QMUIHelper deviceModel];
     if (!dict[deviceKey]) {
-        deviceKey = @"iPhone16,1";// 默认按最新的机型处理，因为新出的设备肯定更大概率与上一代设备相似
+        deviceKey = @"iPhone17,1";// 默认按最新的机型处理，因为新出的设备肯定更大概率与上一代设备相似
     }
     if ([QMUIHelper isZoomedMode]) {
-        deviceKey = [NSString stringWithFormat:@"%@-Zoom", deviceKey];
+        NSString *deviceKeyZoomed = [NSString stringWithFormat:@"%@-Zoom", deviceKey];
+        if ([dict.allKeys containsObject:deviceKeyZoomed]) {
+            deviceKey = deviceKeyZoomed;
+        }
     }
     
     NSNumber *orientationKey = nil;
-    UIInterfaceOrientation orientation = UIApplication.sharedApplication.statusBarOrientation;
+    UIInterfaceOrientation orientation = QMUIHelper.qmui_interfaceOrientation;
     switch (orientation) {
         case UIInterfaceOrientationLandscapeLeft:
         case UIInterfaceOrientationLandscapeRight:
@@ -1035,16 +1158,37 @@ static NSInteger isHighPerformanceDevice = -1;
 
 + (BOOL)isDynamicIslandDevice {
     if (!IS_IPHONE) return NO;
-    if ([@[
+    NSString *deviceName = QMUIHelper.deviceName;
+    if ([deviceName containsString:@"iPhone 16e"]) return NO;
+    return [@[
         @"iPhone 14 Pro",
         @"iPhone 15",
         @"iPhone 16",
+        @"iPhone 17",
+        @"iPhone 18",
+        @"iPhone Air",
+        @"iPhone Duo",// 外屏摄像头区域会扩展为灵动岛（Live Activity），HIG Designing for iPhone Duo 有明确说明
     ] qmui_firstMatchWithBlock:^BOOL(NSString *item) {
         return [QMUIHelper.deviceName hasPrefix:item];
-    }]) {
-        return YES;
+    }];
+}
+
+static NSInteger isFoldableDevice = -1;
++ (BOOL)isFoldableDevice {
+    if (isFoldableDevice < 0) {
+        // 折叠屏设备暂时只有 iPhone 系列，后续若有折叠 iPad 需要在这里补充机型
+        if (!IS_IPHONE) {
+            isFoldableDevice = 0;
+        } else {
+            isFoldableDevice = [@[
+                @"iPhone Duo",
+            ] qmui_firstMatchWithBlock:^BOOL(NSString *item) {
+                // 用 hasPrefix 而不是 isEqualToString，因为模拟器的 deviceName 会以“ Simulator”结尾
+                return [QMUIHelper.deviceName hasPrefix:item];
+            }] ? 1 : 0;
+        }
     }
-    return NO;
+    return isFoldableDevice > 0;
 }
 
 - (void)handleAppSizeWillChange:(NSNotification *)notification {
@@ -1052,18 +1196,17 @@ static NSInteger isHighPerformanceDevice = -1;
 }
 
 + (CGSize)applicationSize {
-    /// applicationFrame 在 iPad 下返回的 size 要比 window 实际的 size 小，这个差值体现在 origin 上，所以用 origin + size 修正得到正确的大小。
-    BeginIgnoreDeprecatedWarning
-    CGRect applicationFrame = [UIScreen mainScreen].applicationFrame;
-    EndIgnoreDeprecatedWarning
-    CGSize applicationSize = CGSizeMake(applicationFrame.size.width + applicationFrame.origin.x, applicationFrame.size.height + applicationFrame.origin.y);
+    // 以当前 windowScene 的大小作为 App 的运行区域，可正确反映 iPad 分屏、台前调度下的实际大小
+    CGSize applicationSize = QMUIHelper.qmui_activeWindowScene.coordinateSpace.bounds.size;
     if (CGSizeEqualToSize(applicationSize, CGSizeZero)) {
-        // 实测 MacCatalystApp 通过 [UIScreen mainScreen].applicationFrame 拿不到大小，这里做一下保护
+        // scene 尚未连接时（例如 didFinishLaunching 阶段）用 window 的大小兜底
         UIWindow *window = UIApplication.sharedApplication.delegate.window;
         if (window) {
             applicationSize = window.bounds.size;
         } else {
-            applicationSize = UIWindow.new.bounds.size;
+            BeginIgnoreDeprecatedWarning
+            applicationSize = UIScreen.mainScreen.bounds.size;
+            EndIgnoreDeprecatedWarning
         }
     }
     return applicationSize;
@@ -1072,8 +1215,21 @@ static NSInteger isHighPerformanceDevice = -1;
 + (CGFloat)statusBarHeightConstant {
     NSString *deviceModel = [QMUIHelper deviceModel];
     
-    if (!UIApplication.sharedApplication.statusBarHidden) {
-        return UIApplication.sharedApplication.statusBarFrame.size.height;
+    // iPhone 18 Pro / Pro Max 实测（iOS 27.0）：竖屏状态栏区域高 62（safeArea top 116 - 导航栏 54）、横屏高 24（safeArea top 78 - 导航栏 54），
+    // 而 statusBarManager.statusBarFrame 竖屏只返回 54、横屏返回 20，均不准确，需在通用逻辑前短路
+    if ([deviceModel isEqualToString:@"iPhone19,2"] || [deviceModel isEqualToString:@"iPhone19,3"] || [deviceModel isEqualToString:@"iPhone19,7"]) {
+        return IS_LANDSCAPE ? 24 : 62;
+    }
+    
+    if ([QMUIHelper isFoldableDevice]) {
+        // iPhone Duo 实测（iPhone19,4 / iOS 27.1）：状态栏在多数姿态下纵向排列在屏幕侧边，statusBarFrame 退化为高度 2，不可取；
+        // 唯一保留横向栏的姿态（内屏竖屏）实测状态栏高度为 24。其他姿态下该常量无意义，布局请改用运行时 safeAreaInsets。
+        return 24;
+    }
+    
+    UIStatusBarManager *statusBarManager = QMUIHelper.qmui_activeWindowScene.statusBarManager;
+    if (statusBarManager && !statusBarManager.isStatusBarHidden) {
+        return CGRectGetHeight(statusBarManager.statusBarFrame);
     }
     
     if (IS_IPAD) {
@@ -1086,49 +1242,109 @@ static NSInteger isHighPerformanceDevice = -1;
         return 0;
     }
     if ([deviceModel isEqualToString:@"iPhone12,1"]) {
-        // iPhone 13 Mini
+        // iPhone 11
         return 48;
     }
-    if ([@[
-        @"iPhone 14 Pro",
-        @"iPhone 15",
-        @"iPhone 16",
-    ] qmui_firstMatchWithBlock:^BOOL(NSString *item) {
-        return [QMUIHelper.deviceName hasPrefix:item];
-    }]) {
+    if ([QMUIHelper isDynamicIslandDevice]) {
         return 54;
     }
     if (IS_61INCH_SCREEN_AND_IPHONE12 || IS_67INCH_SCREEN) {
         return 47;
     }
-    return (IS_54INCH_SCREEN && IOS_VERSION >= 15.0) ? 50 : 44;
+    return IS_54INCH_SCREEN ? 50 : 44;
 }
 
 + (CGFloat)navigationBarMaxYConstant {
     CGFloat result = QMUIHelper.statusBarHeightConstant;
+    NSString *deviceModel = [QMUIHelper deviceModel];
+    if ([deviceModel isEqualToString:@"iPhone19,2"] || [deviceModel isEqualToString:@"iPhone19,3"] || [deviceModel isEqualToString:@"iPhone19,7"]) {
+        // 关闭液态玻璃后的竖屏实测（iOS 27.0）：导航栏 y = 56.333、高 44，maxY = 100.333，
+        // 与 iPhone 16 Pro / iPhone 17 系列的非液态玻璃规律一致（导航栏向上插入状态栏区域）。
+        // 注意这里不能从 result 起算：statusBarHeightConstant 对这几个机型返回的是顶部安全区 62，而不是状态栏自身高度 54。
+        if (!IS_LIQUID_GLASS && !IS_LANDSCAPE) {
+            return 100 + PixelOne;// 100.333 = 状态栏 54 + 2.333 + 导航栏 44
+        }
+        // 液态玻璃实测（iOS 27.0）：导航栏高 54，竖屏 maxY = 62 + 54 = 116，横屏 maxY = 24 + 54 = 78。
+        // 关闭液态玻璃的横屏表现未实测，暂一并沿用这里的值。
+        return result + 54;
+    }
+    if ([QMUIHelper isFoldableDevice]) {
+        // iPhone Duo 实测（iPhone19,4 / iOS 27.1，内屏竖屏横向栏姿态）：导航栏高度 58，maxY = 状态栏 24 + 58 = 82。
+        // 其余姿态下系统栏纵向排列在侧边，该常量无意义。
+        return result + 58;
+    }
     if (IS_IPAD) {
-        result += 50;
+        result += IS_LIQUID_GLASS ? 54 : 50;// 对 tabBar 被放在 navbar 的场景不准确，先简单忽略那种场景，因为需要运行时才知道
     } else if (IS_LANDSCAPE) {
         result += PreferredValueForVisualDevice(44, 32);
     } else {
-        result += 44;
+        result += IS_LIQUID_GLASS ? 54 : 44;
         if ([@[
             @"iPhone 16 Pro",
+            @"iPhone 17",
         ] qmui_firstMatchWithBlock:^BOOL(NSString *item) {
             return [QMUIHelper.deviceName hasPrefix:item];
         }]) {
-            result += 2 + PixelOne;// 56.333
+            if (IS_LIQUID_GLASS) {
+                result += 62;
+            } else {
+                result += 2 + PixelOne;// 56.333
+            }
         } else if ([@[
-            @"iPhone 14 Pro",
-            @"iPhone 15",
-            @"iPhone 16",
+            @"iPhone Air",
         ] qmui_firstMatchWithBlock:^BOOL(NSString *item) {
             return [QMUIHelper.deviceName hasPrefix:item];
         }]) {
-            result -= PixelOne;// 53.667
+            if (IS_LIQUID_GLASS) {
+                result += 68;
+            } else {
+                result += 8 + PixelOne;// 62.333
+            }
+        } else if (QMUIHelper.isDynamicIslandDevice) {
+            if (IS_LIQUID_GLASS) {
+                result += 59;
+            } else {
+                result -= PixelOne;// 53.667
+            }
         }
     }
     return result;
+}
+
+static NSInteger kLiquidGlassEnabled = -1;
+static BOOL (^kLiquidGlassEnabledProvider)(void);
+
++ (void)setQmui_liquidGlassEnabledProvider:(BOOL (^)(void))qmui_liquidGlassEnabledProvider {
+    kLiquidGlassEnabledProvider = [qmui_liquidGlassEnabledProvider copy];
+}
+
++ (BOOL (^)(void))qmui_liquidGlassEnabledProvider {
+    return kLiquidGlassEnabledProvider;
+}
+
++ (BOOL)liquidGlassEnabled {
+    // 业务注入的判定优先，且每次都实时求值：业务的注入时机可能晚于 QMUI 内部某些读取点，缓存会把注入前的错误值永久固化。
+    if (kLiquidGlassEnabledProvider) {
+        return kLiquidGlassEnabledProvider();
+    }
+    if (kLiquidGlassEnabled < 0) {
+#ifdef IOS26_SDK_ALLOWED
+        if (@available(iOS 27.0, *)) {
+            // iOS 27 起 UIDesignRequiresCompatibility 已被系统移除，不能再读它：实测 iOS 27.2 下即便 Info.plist 里仍写着该 key 为 YES，UI 依然是液态玻璃（navigationBar 的 view 层级里照样有 NavigationBarPlatterContainer）。
+            // 若继续读该 key，则「Info.plist 残留该 key + iOS 27」的组合会让 QMUI 误判为未开启液态玻璃，进而使所有 IS_LIQUID_GLASS 分支走错边，例如上面 navigationBarMaxYConstant 的高度计算会直接导致布局错位。
+            kLiquidGlassEnabled = 1;
+        } else if (@available(iOS 26.0, *)) {
+            // 仅 iOS 26.x 支持通过该 key 整体回退旧设计
+            BOOL disabled = [NSBundle.mainBundle.infoDictionary[@"UIDesignRequiresCompatibility"] boolValue];
+            kLiquidGlassEnabled = disabled ? 0 : 1;
+        } else {
+            kLiquidGlassEnabled = 0;
+        }
+#else
+        kLiquidGlassEnabled = 0;
+#endif
+    }
+    return kLiquidGlassEnabled > 0;
 }
 
 @end
@@ -1162,6 +1378,160 @@ static NSInteger isHighPerformanceDevice = -1;
         return NO;
     }
     return YES;
+}
+
+@end
+
+@implementation QMUIHelper (UIScene)
+
++ (UIWindowScene *)qmui_activeWindowScene {
+    UIWindowScene *foregroundInactiveScene = nil;
+    UIWindowScene *firstScene = nil;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        UIWindowScene *windowScene = (UIWindowScene *)scene;
+        if (windowScene.activationState == UISceneActivationStateForegroundActive) {
+            return windowScene;
+        }
+        if (!foregroundInactiveScene && windowScene.activationState == UISceneActivationStateForegroundInactive) {
+            foregroundInactiveScene = windowScene;
+        }
+        if (!firstScene) {
+            firstScene = windowScene;
+        }
+    }
+    return foregroundInactiveScene ?: firstScene;
+}
+
++ (UIWindow *)qmui_keyWindow {
+    UIWindow *keyWindow = self.qmui_activeWindowScene.keyWindow;
+    if (keyWindow) return keyWindow;
+    for (UIWindow *window in self.qmui_allWindows) {
+        if (window.isKeyWindow) return window;
+    }
+    return nil;
+}
+
++ (NSArray<UIWindow *> *)qmui_allWindows {
+    NSMutableArray<UIWindow *> *windows = [[NSMutableArray alloc] init];
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        [windows addObjectsFromArray:((UIWindowScene *)scene).windows];
+    }
+    return windows.copy;
+}
+
++ (UIInterfaceOrientation)qmui_interfaceOrientation {
+    UIWindowScene *windowScene = self.qmui_activeWindowScene;
+    if (windowScene) {
+        return windowScene.interfaceOrientation;
+    }
+    switch (UIDevice.currentDevice.orientation) {
+        case UIDeviceOrientationPortrait:
+            return UIInterfaceOrientationPortrait;
+        case UIDeviceOrientationPortraitUpsideDown:
+            return UIInterfaceOrientationPortraitUpsideDown;
+        case UIDeviceOrientationLandscapeLeft:
+            return UIInterfaceOrientationLandscapeRight;
+        case UIDeviceOrientationLandscapeRight:
+            return UIInterfaceOrientationLandscapeLeft;
+        default:
+            return UIInterfaceOrientationUnknown;
+    }
+}
+
++ (CGFloat)qmui_statusBarHeight {
+    UIStatusBarManager *statusBarManager = self.qmui_activeWindowScene.statusBarManager;
+    if (!statusBarManager || statusBarManager.isStatusBarHidden) return 0;
+    return CGRectGetHeight(statusBarManager.statusBarFrame);
+}
+
+#pragma mark - iPhone Duo 系统竖栏
+
+/// 系统竖栏按钮列宽度，与系统栏按钮外框一致（iPhone Duo 外屏实测 48pt）。
+static const CGFloat QMUIVerticalBarColumnWidth = 48;
+
+/// 系统竖栏按钮列在「远离摄像头」那一端距 window 边缘的距离（iPhone Duo 外屏实测：摄像头在上时，按钮列底边距屏幕底边 24pt）。
+/// 这一端系统没有可用的 API：竖栏场景下 safeAreaInsets.bottom 等于整个 view 的高度，layoutRegion 在该端也只返回圆角避让值，只能用实测值。
+static const CGFloat QMUIVerticalBarColumnFarEndMargin = 24;
+
++ (CGRect)qmui_verticalBarColumnRectInWindow:(UIWindow *)window {
+    if (!window) return CGRectNull;
+#ifdef IOS27_1_SDK_ALLOWED
+    if (@available(iOS 27.1, *)) {
+        // 1. 竖栏在哪一侧。Unspecified 表示当前设备 / 姿态不使用竖栏
+        UIVerticalBarEdge edge = window.traitCollection.verticalBarEdge;
+        if (edge == UIVerticalBarEdgeUnspecified) return CGRectNull;
+
+        // 2. 用系统的栏布局区域算出按钮列的左右。
+        //    该 API 不会自动判断竖栏在哪一侧，必须把第 1 步的结果传进去，否则会在另一侧算出一个并不存在的列
+        NSDirectionalRectEdge directionalEdge = edge == UIVerticalBarEdgeLeading ? NSDirectionalRectEdgeLeading : NSDirectionalRectEdgeTrailing;
+        UIViewLayoutRegion *region = [UIViewLayoutRegion layoutRegionForBarOnDirectionalEdge:directionalEdge extent:QMUIVerticalBarColumnWidth];
+        UIEdgeInsets insets = [window edgeInsetsForLayoutRegion:region];
+        CGFloat minX = insets.left;
+        CGFloat width = CGRectGetWidth(window.bounds) - insets.left - insets.right;
+
+        // 3. 上下：按钮列紧挨着系统占用区（摄像头 + 竖排状态栏），另一端距 window 边缘固定 24pt。
+        //    摄像头不一定在上方，例如外屏横屏时把设备转 180°，摄像头会转到右下角，此时按钮列要从上往下排到占用区为止。
+        CGFloat windowHeight = CGRectGetHeight(window.bounds);
+        CGFloat minY = insets.top;
+        CGFloat maxY = windowHeight - QMUIVerticalBarColumnFarEndMargin;
+        CGRect occupiedRect = [self qmui_verticalBarSystemOccupiedRectInWindow:window];
+        if (!CGRectIsNull(occupiedRect)) {
+            BOOL occupiedAtTop = CGRectGetMidY(occupiedRect) < windowHeight / 2;
+            if (occupiedAtTop) {
+                minY = CGRectGetMaxY(occupiedRect);
+            } else {
+                minY = QMUIVerticalBarColumnFarEndMargin;
+                maxY = CGRectGetMinY(occupiedRect);
+            }
+        }
+
+        if (width <= 0 || maxY <= minY) return CGRectNull;
+        return CGRectMake(minX, minY, width, maxY - minY);
+    }
+#endif
+    return CGRectNull;
+}
+
++ (CGRect)qmui_verticalBarSystemOccupiedRectInWindow:(UIWindow *)window {
+    if (!window) return CGRectNull;
+#ifdef IOS27_1_SDK_ALLOWED
+    if (@available(iOS 27.1, *)) {
+        UIVerticalBarEdge edge = window.traitCollection.verticalBarEdge;
+        if (edge == UIVerticalBarEdgeUnspecified) return CGRectNull;
+
+        // verticalBarEdge 是 Leading / Trailing 这种方向语义，LTR 下 Trailing 为右，RTL 下按布局方向反转。
+        // 官方说竖栏始终在设备同一侧、只有内容镜像，RTL 下这里的换算尚未验证。
+        BOOL rtl = window.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+        BOOL onRight = (edge == UIVerticalBarEdgeTrailing) != rtl;
+
+        // 外屏竖屏时系统会报告两块遮挡区域：摄像头的小圆，以及包住它的「摄像头 + 竖排状态栏」整块。
+        // 两者都贴着竖栏一侧的屏幕边缘（小圆被大块完全包含），求并集即为整块。
+        // 不贴边的遮挡区域（如内屏 FaceTime 摄像头）不属于竖栏，排除掉。
+        CGRect result = CGRectNull;
+        for (UIViewReservedRegion *region in [window reservedRegionsOfKind:UIViewReservedRegionKind.occlusionRegionKind]) {
+            if (!region.isActive) continue;
+            BOOL touchesEdge = onRight ? CGRectGetMaxX(region.frame) >= CGRectGetMaxX(window.bounds) - 0.5
+                                       : CGRectGetMinX(region.frame) <= CGRectGetMinX(window.bounds) + 0.5;
+            if (touchesEdge) result = CGRectUnion(result, region.frame);
+        }
+        return result;
+    }
+#endif
+    return CGRectNull;
+}
+
+static const CGFloat QMUIBottomSheetMaximumWidth = 568;
+
++ (CGFloat)qmui_bottomSheetMaximumWidthInWindow:(UIWindow *)window {
+    if (!QMUIHelper.isFoldableDevice || !window) return QMUIBottomSheetMaximumWidth;
+    CGRect bounds = window.bounds;
+    // 用窗口几何而不是 sizeClass 判断：内屏竖屏与内屏横屏的 sizeClass 同为 Regular/Regular，区分不出来。
+    BOOL landscape = CGRectGetWidth(bounds) > CGRectGetHeight(bounds);
+    // 全屏口径：窗口宽度与屏幕宽度一致，也即 App 独占整块屏幕
+    BOOL fullscreen = CGRectGetWidth(window.windowScene.screen.bounds) == CGRectGetWidth(bounds);
+    return landscape && fullscreen ? QMUIBottomSheetMaximumWidth : CGFLOAT_MAX;
 }
 
 @end

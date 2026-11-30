@@ -81,7 +81,9 @@ QMUISynthesizeBOOLProperty(qmuiscroll_hasSetInitialContentInset, setQmuiscroll_h
         return YES;
     }
     
-    if (CGFloatEqualToFloat(self.contentOffset.y, self.contentSize.height + self.adjustedContentInset.bottom - CGRectGetHeight(self.bounds))) {
+    CGFloat a = self.contentOffset.y;
+    CGFloat b = self.contentSize.height + self.adjustedContentInset.bottom - CGRectGetHeight(self.bounds);
+    if (CGFloatEqualToFloat(a, b) || a > b) {
         return YES;
     }
     
@@ -179,5 +181,99 @@ static char kAssociatedObjectKey_initialContentInset;
     CGFloat offsetY = MIN(self.contentSize.height + self.adjustedContentInset.bottom - CGRectGetHeight(self.bounds), MAX(-self.adjustedContentInset.top, targetY));
     self.contentOffset = CGPointMake(self.contentOffset.x, offsetY);
 }
+
+@end
+
+@implementation UIScrollView (QMUI_Block)
+
+static char kAssociatedObjectKey_contentInsetWillChange;
+- (void)setQmui_contentInsetWillChangeBlock:(UIEdgeInsets (^)(__kindof UIScrollView *, UIEdgeInsets))qmui_contentInsetWillChangeBlock {
+    objc_setAssociatedObject(self, &kAssociatedObjectKey_contentInsetWillChange, qmui_contentInsetWillChangeBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    if (qmui_contentInsetWillChangeBlock) {
+        [self qmuisv_hookContentInsetIfNeeded];
+    }
+}
+
+- (UIEdgeInsets (^)(__kindof UIScrollView *, UIEdgeInsets))qmui_contentInsetWillChangeBlock {
+    return (UIEdgeInsets (^)(__kindof UIScrollView *, UIEdgeInsets))objc_getAssociatedObject(self, &kAssociatedObjectKey_contentInsetWillChange);
+}
+
+static char kAssociatedObjectKey_contentInsetDidChange;
+- (void)setQmui_contentInsetDidChangeBlock:(void (^)(__kindof UIScrollView *, UIEdgeInsets))qmui_contentInsetDidChangeBlock {
+    objc_setAssociatedObject(self, &kAssociatedObjectKey_contentInsetDidChange, qmui_contentInsetDidChangeBlock, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    if (qmui_contentInsetDidChangeBlock) {
+        [self qmuisv_hookContentInsetIfNeeded];
+    }
+}
+
+- (void (^)(__kindof UIScrollView *, UIEdgeInsets))qmui_contentInsetDidChangeBlock {
+    return (void (^)(__kindof UIScrollView *, UIEdgeInsets))objc_getAssociatedObject(self, &kAssociatedObjectKey_contentInsetDidChange);
+}
+
+- (void)qmuisv_hookContentInsetIfNeeded {
+    [QMUIHelper executeBlock:^{
+        OverrideImplementation([UIScrollView class], @selector(setContentInset:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+            return ^(UIScrollView *selfObject, UIEdgeInsets contentInset) {
+                
+                UIEdgeInsets precedingContentInset = selfObject.contentInset;
+                BOOL valueChanged = UIEdgeInsetsEqualToEdgeInsets(contentInset, precedingContentInset);
+                if (valueChanged && selfObject.qmui_contentInsetWillChangeBlock) {
+                    contentInset = selfObject.qmui_contentInsetWillChangeBlock(selfObject, contentInset);
+                }
+                
+                // call super
+                void (*originSelectorIMP)(id, SEL, UIEdgeInsets);
+                originSelectorIMP = (void (*)(id, SEL, UIEdgeInsets))originalIMPProvider();
+                originSelectorIMP(selfObject, originCMD, contentInset);
+                
+                if (valueChanged && selfObject.qmui_contentInsetDidChangeBlock) {
+                    selfObject.qmui_contentInsetDidChangeBlock(selfObject, precedingContentInset);
+                }
+            };
+        });
+    } oncePerIdentifier:@"UIScrollView contentInset"];
+}
+
+#pragma mark - 隐藏 scroll edge effect
+
+/**
+ iOS 26 起，当 scrollView 的内容滚到悬浮 bar（navigationBar / tabBar / toolbar）下方时，系统会在
+ scrollView 的边缘插入一层渐变磨砂来压暗内容，避免内容与 bar 的液态玻璃叠在一起导致不可读。
+ 这层 view 的类名是 UIKit.ScrollEdgeEffectView（Swift 类，UIKit 内部把这套机制称为 pocket），
+ 由 UIScrollView 的 _edgeEffectInteraction 统一驱动，四条边各对应一个 UIScrollEdgeEffect 对象。
+
+ UIScrollEdgeEffect 与 UIScrollView 上的 topEdgeEffect / leftEdgeEffect / bottomEdgeEffect /
+ rightEdgeEffect 都是 iOS 26 的公开 API（声明在 UIScrollView.h 内，没有独立头文件），
+ 所以这里直接用公开的 hidden 属性关闭，不需要 hook 私有方法、也不要去视图树里找 ScrollEdgeEffectView
+ 然后 removeFromSuperview：那层 view 还负责把四条边的亮度上报给 scene（_UISceneScrollPocketClientSettings
+ 的 topScrollPocketLuma 等），暴力摘除会影响状态栏前景色的自适应，且会在下次布局时被系统重建。
+
+ 由 QMUIConfiguration.shouldHideScrollEdgeEffect 的 setter 调用，版本判断在 setter 内已经做过，
+ 低于 iOS 26 时不会走到这里，所以这里只负责装 hook。
+ */
+#ifdef IOS26_SDK_ALLOWED
++ (void)qmui_hideScrollEdgeEffectIfNeeded API_AVAILABLE(ios(26.0)) {
+    [QMUIHelper executeBlock:^{
+#pragma mark - -[UIScrollView didMoveToWindow]
+        OverrideImplementation([UIScrollView class], @selector(didMoveToWindow), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+            return ^(UIScrollView *selfObject) {
+                
+                // call super
+                void (*originSelectorIMP)(id, SEL);
+                originSelectorIMP = (void (*)(id, SEL))originalIMPProvider();
+                originSelectorIMP(selfObject, originCMD);
+                
+                // hook 一旦装上就无法卸载，所以这里每次都读一遍开关，保证配置表关掉后能恢复系统行为
+                if (!selfObject.window || !ShouldHideScrollEdgeEffect) return;
+                
+                selfObject.topEdgeEffect.hidden = YES;
+                selfObject.leftEdgeEffect.hidden = YES;
+                selfObject.bottomEdgeEffect.hidden = YES;
+                selfObject.rightEdgeEffect.hidden = YES;
+            };
+        });
+    } oncePerIdentifier:@"UIScrollView hideScrollEdgeEffect"];
+}
+#endif
 
 @end

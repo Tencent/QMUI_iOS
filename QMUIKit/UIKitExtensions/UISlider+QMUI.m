@@ -20,6 +20,7 @@
 #import "UILabel+QMUI.h"
 #import "CALayer+QMUI.h"
 #import "NSShadow+QMUI.h"
+#import "NSArray+QMUI.h"
 
 @interface UISlider ()
 
@@ -37,11 +38,28 @@ QMUISynthesizeIdCopyProperty(qmui_stepDidChangeBlock, setQmui_stepDidChangeBlock
 
 - (UIView *)qmui_thumbView {
     // thumbView 并非在一开始就存在，而是在某个时机才生成的。如果使用了自己的 thumbImage，则系统用 _thumbView 来显示。如果没用自己的 thumbImage，则系统用 _innerThumbView 来存放。注意如果是 _innerThumbView，它外部还有一个 _thumbViewNeue 用来控制布局。
-    UIView *slider = self;
-    if (@available(iOS 14.0, *)) {
-        slider = [self qmui_valueForKey:@"_visualElement"];
-    }
+    UIView *slider = [self qmui_valueForKey:@"_visualElement"];
     if (!slider) return nil;
+    
+#ifdef IOS26_SDK_ALLOWED
+    if (@available(iOS 26.0, *)) {
+        if (self.sliderStyle == UISliderStyleThumbless) return nil;
+    }
+    if (self.qmuisl_isInLiquidMode) {
+        // iOS 26 里，如果设置了 thumbImage，则会在 lensView 里多出一个 UIImageView，如果没设置 thumbImage，则是它内部的 restingBackground 负责显示圆点及阴影
+        UIView *lensView = [slider.subviews qmui_firstMatchWithBlock:^BOOL(__kindof UIView * _Nonnull item) {
+            return [NSStringFromClass(item.class) containsString:@"LensView"];
+        }];
+        UIImageView *customThumbView = [lensView.subviews qmui_firstMatchWithBlock:^BOOL(__kindof UIView * _Nonnull item) {
+            return [item isKindOfClass:UIImageView.class];
+        }];
+        if (customThumbView) return customThumbView;
+        BeginIgnorePerformSelectorLeaksWarning
+        UIView *originalThumbView = [lensView performSelector:NSSelectorFromString([NSString qmui_stringByConcat:@"resting", @"Background", nil])];
+        EndIgnorePerformSelectorLeaksWarning
+        return originalThumbView;
+    }
+#endif
 
     UIView *thumbView = [slider qmui_valueForKey:@"thumbView"] ?: [slider qmui_valueForKey:@"innerThumbView"];
     return thumbView;
@@ -53,6 +71,7 @@ static char kAssociatedObjectKey_trackHeight;
     if (trackHeight <= 0) return;
     
     [QMUIHelper executeBlock:^{
+#pragma mark - -[UISlider trackRectForBounds:]
         OverrideImplementation([UISlider class], @selector(trackRectForBounds:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^CGRect(UISlider *selfObject, CGRect bounds) {
                 
@@ -112,10 +131,12 @@ static char kAssociatedObjectKey_thumbShadow;
 - (void)setQmui_thumbShadow:(NSShadow *)thumbShadow {
     objc_setAssociatedObject(self, &kAssociatedObjectKey_thumbShadow, thumbShadow, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (thumbShadow) {
+        // 整个生命周期过程中 slider 里的 thumbView 可能不断地变换实例，所以要每次 addSubview: 都设置一遍
         [QMUIHelper executeBlock:^{
-            if (@available(iOS 14.0, *)) {
-                // -[_UISlideriOSVisualElement didAddSubview:]
-                OverrideImplementation(NSClassFromString([NSString qmui_stringByConcat:@"_", @"UISlider", @"iOS", @"VisualElement", nil]), @selector(didAddSubview:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+#ifdef IOS26_SDK_ALLOWED
+            if (@available(iOS 26.0, *)) {
+#pragma mark - -[_UILiquidLensView didAddSubview:]
+                OverrideImplementation(NSClassFromString([NSString qmui_stringByConcat:@"_", @"UILiquid", @"Lens", @"View", nil]), @selector(didAddSubview:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
                     return ^(UIView *selfObject, UIView *subview) {
                         
                         // call super
@@ -123,7 +144,7 @@ static char kAssociatedObjectKey_thumbShadow;
                         originSelectorIMP = (void (*)(id, SEL, UIView *))originalIMPProvider();
                         originSelectorIMP(selfObject, originCMD, subview);
                         
-                        UISlider *slider = (UISlider *)selfObject.superview;
+                        UISlider *slider = (UISlider *)selfObject.superview.superview;
                         if (![slider isKindOfClass:UISlider.class]) return;
                         UIView *tv = slider.qmui_thumbView;
                         if (tv) {
@@ -131,22 +152,27 @@ static char kAssociatedObjectKey_thumbShadow;
                         }
                     };
                 });
-            } else {
-                OverrideImplementation([UISlider class], @selector(didAddSubview:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
-                    return ^(UISlider *selfObject, UIView *subview) {
-                        
-                        // call super
-                        void (*originSelectorIMP)(id, SEL, UIView *);
-                        originSelectorIMP = (void (*)(id, SEL, UIView *))originalIMPProvider();
-                        originSelectorIMP(selfObject, originCMD, subview);
-                        
-                        UIView *tv = selfObject.qmui_thumbView;
-                        if (tv) {
-                            tv.layer.qmui_shadow = selfObject.qmui_thumbShadow;
-                        }
-                    };
-                });
             }
+#endif
+            
+            // iOS 26 里如果使用了 setMinimumTrackImage:forState: 系列接口，则整个 slider 会回退到旧版本的样式（非液态玻璃），所以下方的逻辑依然要执行
+#pragma mark - -[_UISlideriOSVisualElement didAddSubview:]
+            OverrideImplementation(NSClassFromString([NSString qmui_stringByConcat:@"_", @"UISlider", @"iOS", @"VisualElement", nil]), @selector(didAddSubview:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+                return ^(UIView *selfObject, UIView *subview) {
+                    
+                    // call super
+                    void (*originSelectorIMP)(id, SEL, UIView *);
+                    originSelectorIMP = (void (*)(id, SEL, UIView *))originalIMPProvider();
+                    originSelectorIMP(selfObject, originCMD, subview);
+                    
+                    UISlider *slider = (UISlider *)selfObject.superview;
+                    if (![slider isKindOfClass:UISlider.class]) return;
+                    UIView *tv = slider.qmui_thumbView;
+                    if (tv) {
+                        tv.layer.qmui_shadow = slider.qmui_thumbShadow;
+                    }
+                };
+            });
         } oncePerIdentifier:@"UISlider (QMUI) thumbShadow"];
     }
     UIView *thumbView = self.qmui_thumbView;
@@ -159,12 +185,31 @@ static char kAssociatedObjectKey_thumbShadow;
     return (NSShadow *)objc_getAssociatedObject(self, &kAssociatedObjectKey_thumbShadow);
 }
 
+#ifdef IOS26_SDK_ALLOWED
+// iOS 26 里如果使用了 setMinimumTrackImage:forState: 系列接口，则整个 slider 会回退到旧版本的样式（非液态玻璃）
+- (BOOL)qmuisl_isInLiquidMode {
+    if (@available(iOS 26.0, *)) {
+        UIView *slider = [self qmui_valueForKey:@"_visualElement"];
+        if (!slider.subviews.count) return NO;
+        UIView *lensView = [slider.subviews qmui_firstMatchWithBlock:^BOOL(__kindof UIView * _Nonnull item) {
+            return [NSStringFromClass(item.class) containsString:@"LensView"];
+        }];
+        if (lensView) return YES;
+    }
+    return NO;
+}
+#endif
+
 #pragma mark - Steps
+
+- (BOOL)qmuisl_isInStepMode {
+    return self.qmui_numberOfSteps >= 2;
+}
 
 static char kAssociatedObjectKey_numberOfSteps;
 - (void)setQmui_numberOfSteps:(NSUInteger)numberOfSteps {
     objc_setAssociatedObject(self, &kAssociatedObjectKey_numberOfSteps, @(numberOfSteps), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (numberOfSteps < 2) {
+    if (!self.qmuisl_isInStepMode) {
         [self.qmuisl_stepControls enumerateObjectsUsingBlock:^(QMUISliderStepControl * _Nonnull obj, NSUInteger idx, BOOL * _Nonnull stop) {
             [obj removeFromSuperview];
         }];
@@ -212,7 +257,7 @@ static char kAssociatedObjectKey_numberOfSteps;
 }
 
 - (void)setQmui_step:(NSUInteger)step {
-    if (self.qmui_numberOfSteps < 2) return;
+    if (!self.qmuisl_isInStepMode) return;
     CGFloat value = (self.maximumValue - self.minimumValue) * ((CGFloat)step / (CGFloat)(self.qmui_numberOfSteps - 1));
     self.value = value;
     [self sendActionsForControlEvents:UIControlEventValueChanged];
@@ -239,7 +284,7 @@ static char kAssociatedObjectKey_stepControlConfiguration;
 }
 
 - (void)qmuisl_handleValueChanged:(UISlider *)slider {
-    if (slider.qmui_numberOfSteps < 2) return;
+    if (!self.qmuisl_isInStepMode) return;
     
     NSUInteger step = [slider qmuisl_stepWithValue:slider.value];
     if (step != slider.qmuisl_precedingStep) {
@@ -250,6 +295,9 @@ static char kAssociatedObjectKey_stepControlConfiguration;
         // https://github.com/Tencent/QMUI_iOS/issues/1413
         slider.qmuisl_precedingStep = step;
     }
+    
+    // 拖动过程中就要不断刷新 indicator 的显隐，而非仅在 step 明确发生变化时，否则会看到拖动过程中 indicator 丢失或者与 thumbView 重叠
+    [self qmuisl_updateStepIndicatorsVisibilityWithStep:step];
 }
 
 - (void)qmuisl_handleStepControlEvent:(QMUISliderStepControl *)stepControl {
@@ -263,8 +311,16 @@ static char kAssociatedObjectKey_stepControlConfiguration;
     return step;
 }
 
+- (void)qmuisl_updateStepIndicatorsVisibilityWithStep:(NSUInteger)step {
+    [self.qmuisl_stepControls enumerateObjectsUsingBlock:^(QMUISliderStepControl * _Nonnull obj, NSUInteger idx, BOOL * _Nonnull stop) {
+        obj.userInteractionEnabled = idx != step;// 让 stepControl 不要影响 thumbView 的事件
+        obj.indicator.hidden = idx == step;
+    }];
+}
+
 - (void)qmuisl_swizzleForStepsIfNeeded {
     [QMUIHelper executeBlock:^{
+        #pragma mark - -[UISlider layoutSubviews]
         OverrideImplementation([UISlider class], @selector(layoutSubviews), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^(UISlider *selfObject) {
                 
@@ -277,6 +333,7 @@ static char kAssociatedObjectKey_stepControlConfiguration;
             };
         });
         
+#pragma mark - -[UISlider setEnabled:]
         OverrideImplementation([UISlider class], @selector(setEnabled:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^(UISlider *selfObject, BOOL enabled) {
                 
@@ -293,6 +350,7 @@ static char kAssociatedObjectKey_stepControlConfiguration;
             };
         });
         
+#pragma mark - -[UISlider tintColorDidChange]
         OverrideImplementation([UISlider class], @selector(tintColorDidChange), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^(UISlider *selfObject) {
                 
@@ -305,6 +363,7 @@ static char kAssociatedObjectKey_stepControlConfiguration;
             };
         });
         
+#pragma mark - -[UISlider pointInside:withEvent:]
         OverrideImplementation([UISlider class], @selector(pointInside:withEvent:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^BOOL(UISlider *selfObject, CGPoint point, UIEvent *event) {
                 
@@ -329,7 +388,7 @@ static char kAssociatedObjectKey_stepControlConfiguration;
             };
         });
         
-        // - (CGRect)thumbRectForBounds:(CGRect)bounds trackRect:(CGRect)rect value:(float)value;
+#pragma mark - -[UISlider thumbRectForBounds:trackRect:value:]
         OverrideImplementation([UISlider class], @selector(thumbRectForBounds:trackRect:value:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^CGRect(UISlider *selfObject, CGRect bounds, CGRect trackRect, float value) {
                 
@@ -338,7 +397,7 @@ static char kAssociatedObjectKey_stepControlConfiguration;
                 originSelectorIMP = (CGRect (*)(id, SEL, CGRect, CGRect, float))originalIMPProvider();
                 CGRect result = originSelectorIMP(selfObject, originCMD, bounds, trackRect, value);
 
-                if (selfObject.qmui_numberOfSteps >= 2) {
+                if (selfObject.qmuisl_isInStepMode) {
                     NSInteger step = [selfObject qmuisl_stepWithValue:value];
                     CGFloat thumbCenterX = CGRectGetMinX(trackRect) + (CGRectGetWidth(trackRect) / (selfObject.qmui_numberOfSteps - 1)) * step;
                     result = CGRectSetX(result, thumbCenterX - CGRectGetWidth(result) / 2);
@@ -349,11 +408,12 @@ static char kAssociatedObjectKey_stepControlConfiguration;
             };
         });
         
+#pragma mark - -[UISlider setValue:animated:]
         OverrideImplementation([UISlider class], @selector(setValue:animated:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^(UISlider *selfObject, float value, BOOL animated) {
                 
                 // 关闭 continuous 本质上只是让系统在 touch 结束时才 send value changed event，实际上不管 continuous 的值是什么，拖动过程中都会不断调用 setValue:animated: 并且实时设置当前的 value，所以需要重写这个方法，在抬手时强制把当前抬手位置的 value 转换成 UI 上 thumView 当前位置对应的 value 值，然后业务才能在 value changed 回调里获取到正确的 value（虽然业务应该获取 step 而不是 value）
-                if (selfObject.qmui_numberOfSteps >= 2) {
+                if (selfObject.qmuisl_isInStepMode) {
                     NSUInteger step = [selfObject qmuisl_stepWithValue:value];
                     value = (float)step / (selfObject.qmui_numberOfSteps - 1);
                 }
@@ -362,8 +422,6 @@ static char kAssociatedObjectKey_stepControlConfiguration;
                 void (*originSelectorIMP)(id, SEL, float, BOOL);
                 originSelectorIMP = (void (*)(id, SEL, float, BOOL))originalIMPProvider();
                 originSelectorIMP(selfObject, originCMD, value, animated);
-                
-                
             };
         });
     } oncePerIdentifier:@"UISlider (QMUI) stepControl"];
@@ -374,16 +432,14 @@ static char kAssociatedObjectKey_stepControlConfiguration;
     if (!count) return;
     
     // 根据当前 thumbView 的位置，控制重叠的那个 stepControl 的事件响应和显隐，由于 slider 可能是 continuous 的，所以这段逻辑必须每次 layout 都调用，不能放在 layoutCachedKey 的保护里
-    CGRect thumbRect = self.qmui_thumbView.frame;
+    CGRect thumbRect = [self.qmui_thumbView convertRect:self.qmui_thumbView.bounds toView:self];
     CGRect trackRect = [self trackRectForBounds:self.bounds];
     NSUInteger step = round((CGRectGetMidX(thumbRect) - CGRectGetMinX(trackRect)) / CGRectGetWidth(trackRect) * (count - 1));
-    [self.qmuisl_stepControls enumerateObjectsUsingBlock:^(QMUISliderStepControl * _Nonnull obj, NSUInteger idx, BOOL * _Nonnull stop) {
-        obj.userInteractionEnabled = idx != step;// 让 stepControl 不要影响 thumbView 的事件
-        obj.indicator.hidden = idx == step;
-    }];
+    [self qmuisl_updateStepIndicatorsVisibilityWithStep:step];
     
-    NSString *layoutCachedKey = [NSString stringWithFormat:@"%.0f-%@", CGRectGetWidth(trackRect), @(count)];
+    NSString *layoutCachedKey = [NSString stringWithFormat:@"%.0f-%@-%@", CGRectGetWidth(trackRect), @(count), @(step)];
     if ([self.qmuisl_layoutCachedKey isEqualToString:layoutCachedKey]) return;
+    self.qmuisl_layoutCachedKey = layoutCachedKey;
     
     __block CGFloat totalStepsWidth = 0;
     [self.qmuisl_stepControls enumerateObjectsUsingBlock:^(QMUISliderStepControl * _Nonnull obj, NSUInteger idx, BOOL * _Nonnull stop) {
@@ -402,7 +458,32 @@ static char kAssociatedObjectKey_stepControlConfiguration;
         CGSize stepControlSize = [obj sizeThatFits:CGSizeMax];
         obj.frame = CGRectFlatMake(CGRectGetMinX(indicatorFrame) - (stepControlSize.width - CGRectGetWidth(indicatorFrame)) / 2, CGRectGetMaxY(indicatorFrame) - stepControlSize.height, stepControlSize.width, stepControlSize.height);
     }];
+    
+    // iOS 26 以前只要通过 thumbRectForBounds:trackRect:value: 控制圆球的位置，minTrack 就会跟随圆球的位置设置宽度，但从 iOS 26 开始，minTrack 不再跟随圆球了，所以通过这种方式来确保其跟随。否则会看到 step 模式下圆球原地不动，但 minTrack 还在跟随手指拖动。
+#ifdef IOS26_SDK_ALLOWED
+    if (self.qmuisl_isInLiquidMode) {
+        BeginIgnorePerformSelectorLeaksWarning
+        UIView *minTrackView = [self performSelector:NSSelectorFromString(@"_minTrackView")];
+        EndIgnorePerformSelectorLeaksWarning
+        minTrackView.frame = [self qmuisl_minTrackRectWithOriginalRect:minTrackView.frame];
+        __weak __typeof(self)weakSelf = self;
+        minTrackView.qmui_frameWillChangeBlock = ^CGRect(__kindof UIView * _Nonnull view, CGRect followingFrame) {
+            return [weakSelf qmuisl_minTrackRectWithOriginalRect:followingFrame];
+        };
+    }
+#endif
 }
+
+#ifdef IOS26_SDK_ALLOWED
+- (CGRect)qmuisl_minTrackRectWithOriginalRect:(CGRect)originalRect {
+    if (!self.qmuisl_isInStepMode) return originalRect;
+    CGRect trackRect = [self trackRectForBounds:self.bounds];
+    NSInteger step = self.qmui_step;
+    CGFloat width = CGRectGetWidth(trackRect) / (self.qmui_numberOfSteps - 1) * step;
+    CGRect rect = CGRectSetWidth(originalRect, width);
+    return rect;
+}
+#endif
 
 - (void)qmuisl_tintColorDidChange {
     NSInteger count = self.qmuisl_stepControls.count;

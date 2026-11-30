@@ -105,6 +105,7 @@
 #define NavBarBackIndicatorImage                        [QMUICMI navBarBackIndicatorImage]
 #define SizeNavBarBackIndicatorImageAutomatically       [QMUICMI sizeNavBarBackIndicatorImageAutomatically]
 #define NavBarCloseButtonImage                          [QMUICMI navBarCloseButtonImage]
+#define NavBarButtonSpacing                             [QMUICMI navBarButtonSpacing]                               // 导航栏上同一侧相邻两个 UIBarButtonItem 按钮边缘之间的间距（不含按钮内部 padding），-1 表示保持系统默认
 
 #define NavBarLoadingMarginRight                        [QMUICMI navBarLoadingMarginRight]                          // titleView里左边的loading的右边距
 #define NavBarAccessoryViewMarginLeft                   [QMUICMI navBarAccessoryViewMarginLeft]                     // titleView里的accessoryView的左边距
@@ -268,7 +269,12 @@
 #define NavigationBarHiddenInitially                    [QMUICMI navigationBarHiddenInitially]      // preferredNavigationBarHidden 的初始值，默认为NO
 #define ShouldFixTabBarSafeAreaInsetsBug [QMUICMI shouldFixTabBarSafeAreaInsetsBug] // 是否要对 iOS 11 及以后的版本修复当存在 UITabBar 时，UIScrollView 的 inset.bottom 可能错误的 bug（issue #218 #934），默认为 YES
 #define ShouldFixSearchBarMaskViewLayoutBug             [QMUICMI shouldFixSearchBarMaskViewLayoutBug] // 是否自动修复 UISearchController.searchBar 被当作 tableHeaderView 使用时可能出现的布局 bug(issue #950)
+#define ShouldFixNavigationBarCollapsingToZeroHeightBug [QMUICMI shouldFixNavigationBarCollapsingToZeroHeightBug] // 是否自动修复 navigationItem 内容为空时 navigationBar 高度被折叠为 0 的 bug，默认为 NO
+#define ShouldFixNavigationBarCoveringViewBug           [QMUICMI shouldFixNavigationBarCoveringViewBug] // 当系统栏纵向排列（例如 iPhone Duo 外屏）时，若 vc.extendedLayoutIncludesOpaqueBars 为 NO 且 navigationBar 不透明，是否自动修复 vc.view 顶部被 navigationBar 遮挡一段（状态栏高度）的 bug，默认为 NO
+#define ShouldFixNavigationBarTitleViewDetachedBug      [QMUICMI shouldFixNavigationBarTitleViewDetachedBug] // 是否自动修复 navigationItem.titleView 在尺寸为 0 时被系统从 navigationBar 上移除、之后设置了内容也不再显示的 bug，默认为 NO，只在液态玻璃（IS_LIQUID_GLASS）下生效
+#define ShouldDisableNavigationBarBackButtonMenu        [QMUICMI shouldDisableNavigationBarBackButtonMenu] // 是否禁用长按系统返回按钮时弹出的历史页面菜单，默认为 NO。只在首个返回按钮出现前设置才生效，App 运行过程中修改无效
 #define DynamicPreferredValueForIPad                    [QMUICMI dynamicPreferredValueForIPad] // 当 iPad 处于 Slide Over 或 Split View 分屏模式下，宏 `PreferredValueForXXX` 是否把 iPad 视为某种屏幕宽度近似的 iPhone 来取值。
 #define IgnoreKVCAccessProhibited                       [QMUICMI ignoreKVCAccessProhibited] // 是否全局忽略 iOS 13 对 KVC 访问 UIKit 私有属性的限制
 #define AdjustScrollIndicatorInsetsByContentInsetAdjustment [QMUICMI adjustScrollIndicatorInsetsByContentInsetAdjustment] // 当将 UIScrollView.contentInsetAdjustmentBehavior 设为 UIScrollViewContentInsetAdjustmentNever 时，是否自动将 UIScrollView.automaticallyAdjustsScrollIndicatorInsets 设为 NO，以保证原本在 iOS 12 下的代码不用修改就能在 iOS 13 下正常控制滚动条的位置。
+#define ShouldHideScrollEdgeEffect                      [QMUICMI shouldHideScrollEdgeEffect] // 是否隐藏 iOS 26 起 UIScrollView 滚动后在四条边出现的磨砂效果（scroll edge effect），默认为 NO
 

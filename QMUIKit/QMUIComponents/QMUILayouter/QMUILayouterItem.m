@@ -67,7 +67,7 @@ const CGFloat QMUILayouterShrinkMost = 99.0;
         if (shrink == QMUILayouterShrinkMost) return @"Most";
         return [NSString stringWithFormat:@"%.1f", shrink];
     };
-    return [NSString qmui_stringByConcat:[super description], @", visible = ", StringFromBOOL(self.visible), @", frame = ", NSStringFromCGRect(self.frame), @", margin = ", NSStringFromUIEdgeInsets(self.margin), @", grow = ", growName(self.grow), @", shrink = ", shrinkName(self.shrink), (self.visibleChildItems.count ? [NSString stringWithFormat:@", visibleChild(%@)", @(self.visibleChildItems.count)] : @""), (self.view ? [NSString stringWithFormat:@", view = <%@: %p>", NSStringFromClass(self.view.class), self.view] : @""), nil];
+    return [NSString qmui_stringByConcat:[super description], (self.identifier.length ? ([NSString stringWithFormat:@", identifier = %@", self.identifier]) : @""), @", visible = ", StringFromBOOL(self.visible), @", frame = ", NSStringFromCGRect(self.frame), @", margin = ", NSStringFromUIEdgeInsets(self.margin), @", grow = ", growName(self.grow), @", shrink = ", shrinkName(self.shrink), (self.visibleChildItems.count ? [NSString stringWithFormat:@", visibleChild(%@)", @(self.visibleChildItems.count)] : @""), (self.view ? [NSString stringWithFormat:@", view = <%@: %p>", NSStringFromClass(self.view.class), self.view] : @""), nil];
 }
 
 @synthesize frame = _frame;
@@ -180,10 +180,6 @@ const CGFloat QMUILayouterShrinkMost = 99.0;
 
 - (void)sizeToFit {
     CGSize prefersSize = CGSizeMax;
-    // 参照系统 UILabel 的 sizeToFit 方式（在当前宽度下计算高度）
-    if ([self.view isKindOfClass:UILabel.class] && CGRectGetWidth(self.frame) > 0) {
-        prefersSize.width = CGRectGetWidth(self.frame);
-    }
     CGSize size = [self sizeThatFits:prefersSize];
     self.frame = CGRectSetSize(self.frame, size);
 }
@@ -271,9 +267,7 @@ const CGFloat QMUILayouterShrinkMost = 99.0;
 }
 
 - (CGSize)sizeThatFits:(CGSize)size shouldConsiderBlock:(BOOL)shouldConsiderBlock {
-    if (CGSizeEqualToSize(self.view.bounds.size, size) || CGSizeIsEmpty(size)) {
-        size = CGSizeMax;
-    }
+    size = CGSizeThatFitsPreprocess(size, self.frame.size);
     CGSize result = [self.view sizeThatFits:size];
     if (shouldConsiderBlock && self.sizeThatFitsBlock) {
         result = self.sizeThatFitsBlock(self, size, result);

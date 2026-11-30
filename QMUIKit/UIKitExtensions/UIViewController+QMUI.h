@@ -98,15 +98,17 @@ typedef NS_OPTIONS(NSUInteger, QMUIViewControllerVisibleState) {
  *  底部 UIToolbar 在 self.view 坐标系里的占位高度，一般用于 self.view.subviews 布局时参考用
  *  @warning 注意由于使用了坐标系转换的计算，所以要求在 self.view.window 存在的情况下使用才可以，因此请勿在 viewDidLoad 内使用，建议在 viewDidLayoutSubviews、viewWillAppear: 里使用。
  *  @warning 如果不存在 UIToolbar，则返回 0
+ *  @warning iOS 27.1 起系统栏改为浮动的 SwiftUI 宿主实现，UIToolbar 不再处于视图层级中，frame 不可信，本方法固定返回 0；且浮动栏可能纵向排列在屏幕侧边（iPhone Duo），不再占用底部空间。请改用 self.view.safeAreaInsets / safeAreaLayoutGuide 做避让。
  */
-@property(nonatomic, assign, readonly) CGFloat qmui_toolbarSpacingInViewCoordinator;
+@property(nonatomic, assign, readonly) CGFloat qmui_toolbarSpacingInViewCoordinator DEPRECATED_MSG_ATTRIBUTE("系统栏已改为浮动实现且可能纵向排列（iPhone Duo），frame 语义失效，请改用 UIView.safeAreaInsets / safeAreaLayoutGuide");
 
 /**
  *  底部 UITabBar 在 self.view 坐标系里的占位高度，一般用于 self.view.subviews 布局时参考用
  *  @warning 注意由于使用了坐标系转换的计算，所以要求在 self.view.window 存在的情况下使用才可以，因此请勿在 viewDidLoad 内使用，建议在 viewDidLayoutSubviews、viewWillAppear: 里使用。
  *  @warning 如果不存在 UITabBar，则返回 0
+ *  @warning iPhone Duo 等设备上 tabBar 可能纵向排列在屏幕侧边，此时不占用底部空间，本方法返回 0。建议改用 self.view.safeAreaInsets / safeAreaLayoutGuide 做避让。
  */
-@property(nonatomic, assign, readonly) CGFloat qmui_tabBarSpacingInViewCoordinator;
+@property(nonatomic, assign, readonly) CGFloat qmui_tabBarSpacingInViewCoordinator DEPRECATED_MSG_ATTRIBUTE("系统栏可能纵向排列（iPhone Duo），请改用 UIView.safeAreaInsets / safeAreaLayoutGuide");
 
 /// 提供一个 block 可以方便地控制是否要隐藏状态栏，适用于无法重写父类方法的场景。默认不实现这个 block 则不干预显隐。
 @property(nullable, nonatomic, copy) BOOL (^qmui_prefersStatusBarHiddenBlock)(void);

@@ -90,3 +90,8 @@ typedef NS_ENUM(NSInteger, QMUIScrollPosition) {
 - (void)qmui_setContentInset:(UIEdgeInsets)contentInset animated:(BOOL)animated;
 
 @end
+
+@interface UIScrollView (QMUI_Block)
+@property(nullable, nonatomic, copy) UIEdgeInsets (^qmui_contentInsetWillChangeBlock)(__kindof UIScrollView *aScrollView, UIEdgeInsets followingContentInset);
+@property(nullable, nonatomic, copy) void (^qmui_contentInsetDidChangeBlock)(__kindof UIScrollView *aScrollView, UIEdgeInsets precedingContentInset);
+@end

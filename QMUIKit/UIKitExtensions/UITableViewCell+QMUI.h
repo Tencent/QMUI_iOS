@@ -63,6 +63,14 @@ extern const UIEdgeInsets QMUITableViewCellSeparatorInsetsNone;
  */
 @property(nonatomic, copy, nullable) UIEdgeInsets (^qmui_topSeparatorInsetsBlock)(__kindof UITableView *tableView, __kindof UITableViewCell *cell);
 
+/**
+ 当 cell 所在的 tableView 使用 UITableViewStyleInsetGrouped 时，可通过这个属性单独指定该 cell 的圆角值，默认值为 -1，表示跟随 tableView.qmui_insetGroupedCornerRadius。
+ 
+ @note cell 在 section 中的位置（例如中间的 cell 不需要圆角）由系统自行处理，不需要通过这个属性来处理。
+ @note 由于 cell 会复用，所以请在每次 cell 即将显示时都设置这个属性（例如 cellForRow、qmui_configureStyleBlock、willDisplayCell 内），不要只在 cell 初始化时设置一次。
+ */
+@property(nonatomic, assign) CGFloat qmui_insetGroupedCornerRadius;
+
 /// 设置 cell 点击时的背景色，如果没有 selectedBackgroundView 会创建一个。
 /// @warning 请勿再使用 self.selectedBackgroundView.backgroundColor 修改，因为 QMUITheme 里会重新应用 qmui_selectedBackgroundColor，会覆盖 self.selectedBackgroundView.backgroundColor 的效果。
 @property(nonatomic, strong, nullable) UIColor *qmui_selectedBackgroundColor;

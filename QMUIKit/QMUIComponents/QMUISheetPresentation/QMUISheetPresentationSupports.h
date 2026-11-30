@@ -33,6 +33,20 @@ NS_ASSUME_NONNULL_BEGIN
 /// 是否需要显示浮层顶部的仿原生导航栏（可自动显示 vc.title、vc.navigationItem 按钮），默认为 YES。
 @property(nonatomic, assign) BOOL shouldShowNavigationBar;
 
+/// 导航栏的背景色，默认为 NavBarBarTintColor，仅当 shouldShowNavigationBar 为 YES 时有效。
+@property(nonatomic, strong) UIColor *navigationBarBackgroundColor;
+
+/// 导航栏内容颜色（标题、按钮），默认为 NavBarTintColor，仅当 shouldShowNavigationBar 为 YES 时有效。
+@property(nonatomic, strong) UIColor *navigationBarTintColor;
+
+/// 是否需要在导航栏内部显示一个向下箭头的抓手（用以表达可支持手势拖拽关闭浮层），默认为 NO。
+/// 仅当 shouldShowNavigationBar 为 YES 时可用，若 shouldShowNavigationBar 为 NO，则设置 prefersGrabberVisible 为 YES 会同时把 shouldShowNavigationBar 置为 YES。
+@property(nonatomic, assign) BOOL prefersGrabberVisible;
+
+/// grabber 上下的间距，当导航栏里存在除了 grabber 外的其他元素时，grabberMargins.bottom 不生效（也即如果导航栏里只有 grabber 一个元素时，导航栏的高度为 grabberMargins.top + grabber.height + grabberMargins.bottom）。
+/// 仅当 prefersGrabberVisible 为 YES 时有效。
+@property(nonatomic, assign) UIEdgeInsets grabberMargins;
+
 /// 浮层左上角、右上角的圆角值，默认为10。
 @property(nonatomic, assign) CGFloat cornerRadius;
 
@@ -42,7 +56,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// 若不设置则使用默认宽高（高度固定200pt）。
 @property(nonatomic, copy, nullable) CGSize (^preferredSheetContentSizeBlock)(QMUISheetPresentation *aSheetPresentation, CGSize aContainerSize);
 
+/// 标记为 NS_UNAVAILABLE 以确保外部不会自己构造，由组件内部负责构造
 - (instancetype)init NS_UNAVAILABLE;
+- (instancetype)initWithCoder:(NSCoder *)coder NS_UNAVAILABLE;
 @end
 
 @interface UIViewController (QMUISheetSupports)
@@ -66,6 +82,9 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// 必要时业务可通过该方法主动刷新浮层布局，内部会自动判断当前若正在显示浮层，则以动画形式刷新布局，否则在下一个 runloop 才刷新。
 - (void)qmui_invalidateSheetPresentationLayout;
+
+/// 允许将业务 vc 布局到导航栏之下，并据此设置 additionalSafeAreaInsets。默认返回 NO。
+- (BOOL)qmui_prefersExtendedLayoutPresentedInSheet;
 @end
 
 @interface QMUINavigationController (QMUISheetSupports)
@@ -74,6 +93,14 @@ NS_ASSUME_NONNULL_BEGIN
 /// 构造完直接用系统的 present 方法把返回值显示出来即可。
 /// rootViewController 内部可用标准的 self.navigationController pushXxx/popXxx 写法来切换界面。
 - (instancetype)qmui_initWithSheetRootViewController:(UIViewController *)rootViewController;
+@end
+
+// QMUISheet 模式下升起半屏的导航时，专用于存放第一个 vc 的带半透明背景的容器，由它负责决定业务 vc 的半屏布局
+@interface QMUISheetRootContainerViewController : UIViewController<QMUINavigationControllerDelegate, UIViewControllerTransitioningDelegate, UIGestureRecognizerDelegate>
+@property(nonatomic, strong, readonly) UIControl *dimmingControl;
+@property(nonatomic, strong, readonly) UIView *containerView;
+@property(nonatomic, strong, readonly) QMUISheetPresentationNavigationBar *navigationBar;
+@property(nonatomic, strong, readonly) UIViewController *rootViewController;
 @end
 
 NS_ASSUME_NONNULL_END

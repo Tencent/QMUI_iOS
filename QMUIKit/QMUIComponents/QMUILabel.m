@@ -58,7 +58,7 @@
         // 不能通过修改 numberOfLines = 0 再恢复它的值，来计算高度是否折叠了，因为修改它的值会触发 layout，从而陷入死循环，所以这里只能通过 NSAttributedString 来计算内容的实际高度。注意如果 lineBreakMode 为 Tail 的话，NSAttributedString 必定只能计算单行的高度，所以要手动改为非 Tail 的值
         CGSize limitSize = CGSizeMake(CGRectGetWidth(self.bounds) - UIEdgeInsetsGetHorizontalValue(self.contentEdgeInsets), CGFLOAT_MAX);
         NSMutableAttributedString *string = self.attributedText.mutableCopy;
-        if (self.numberOfLines != 1 && self.lineBreakMode == NSLineBreakByTruncatingTail) {
+        if (self.numberOfLines != 1 && self.lineBreakMode != NSLineBreakByWordWrapping && self.lineBreakMode != NSLineBreakByCharWrapping) {
             NSParagraphStyle *p = [string attribute:NSParagraphStyleAttributeName atIndex:0 effectiveRange:nil];
             if (p) {
                 NSMutableParagraphStyle *mutableP = p.mutableCopy;
@@ -176,8 +176,26 @@
         [self becomeFirstResponder];
         UIMenuController *menuController = [UIMenuController sharedMenuController];
         UIMenuItem *copyMenuItem = [[UIMenuItem alloc] initWithTitle:self.menuItemTitleForCopyAction ?: @"复制" action:@selector(copyString:)];
-        [[UIMenuController sharedMenuController] setMenuItems:@[copyMenuItem]];
-        [menuController showMenuFromView:self.superview rect:self.frame];
+        menuController.menuItems = @[copyMenuItem];
+        
+        // 一般情况下，如果 label 占满屏幕空间、上下均没有足够的空白区域来显示 Menu，则 Menu 会显示在 label 中间。但如果系统设置里开启了更大的辅助功能字体，系统这一特性看起来有 bug，此时 Menu 会展示在 label 中心，但 Menu 的高度计算错误，里面的文字无法完整显示，暂未清楚内部的计算逻辑，这里通过简单的坐标计算规避这种场景：当 label 上下距离屏幕边缘均未留有设备的安全区域+Menu本身高度的空间时，把 Menu 要显示的 targetRect 指向 label 在屏幕里的中心区域
+        // 验证过 iOS 18 有问题，iOS 16.0 没问题
+        CGRect rect = self.frame;
+        if (@available(iOS 16.0, *)) {
+            UIContentSizeCategory contentSize = UIApplication.sharedApplication.preferredContentSizeCategory;
+            NSArray<UIContentSizeCategory> *accessibilitySizes = @[UIContentSizeCategoryAccessibilityMedium, UIContentSizeCategoryAccessibilityLarge, UIContentSizeCategoryAccessibilityExtraLarge, UIContentSizeCategoryAccessibilityExtraExtraLarge, UIContentSizeCategoryAccessibilityExtraExtraExtraLarge];
+            if ([accessibilitySizes containsObject:contentSize]) {
+                NSArray<NSNumber *> *menuHeights = @[@64, @72, @82, @92, @104];
+                CGFloat menuHeight = menuHeights[[accessibilitySizes indexOfObject:contentSize]].qmui_CGFloatValue;
+                CGRect rectInWindow = [self.superview convertRect:rect toView:self.window];
+                CGRect safetyWindowBounds = CGRectInsetEdges(self.window.bounds, UIEdgeInsetsConcat(self.window.safeAreaInsets, UIEdgeInsetsMake(menuHeight, 0, menuHeight, 0)));
+                if (CGRectGetMinY(rectInWindow) < CGRectGetMinY(safetyWindowBounds) && CGRectGetMaxY(rectInWindow) > CGRectGetMaxY(safetyWindowBounds)) {
+                    rect = CGRectMake(CGRectGetMidX(safetyWindowBounds) - 1, CGRectGetMidY(safetyWindowBounds) - 1, 2, 2);
+                    rect = [self.window convertRect:rect toView:self.superview];
+                }
+            }
+        }
+        [menuController showMenuFromView:self.superview rect:rect];
         
         self.highlighted = YES;
     } else if (gestureRecognizer.state == UIGestureRecognizerStatePossible) {

@@ -135,6 +135,7 @@
 - (void)initConsoleWindowIfNeeded {
     if (!self.consoleWindow) {
         self.consoleWindow = [[QMUIConsoleWindow alloc] init];
+        self.consoleWindow.windowScene = QMUIHelper.qmui_activeWindowScene;// UIScene 生命周期下，未关联 windowScene 的 window 无法显示
         self.consoleViewController = [[QMUIConsoleViewController alloc] init];
         self.consoleWindow.rootViewController = self.consoleViewController;
     }

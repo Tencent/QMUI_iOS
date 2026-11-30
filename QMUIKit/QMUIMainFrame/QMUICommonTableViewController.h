@@ -92,6 +92,12 @@ extern NSString *const QMUICommonTableViewControllerSectionFooterIdentifier;
  */
 - (BOOL)shouldHideTableHeaderViewInitial;
 
+/**
+ 是否要在界面 `viewWillAppear:` 时自动将当前选中的 cell 的选中状态取消，从而模仿系统 `UITableViewController` pop 回来时能看到之前被选中的 cell 的背景色跟随转场动画消失的效果。
+ 默认是只要 `self.tableView` 没开启 `allowsMultipleSelection` 就会自动清理选中状态，但在一些场景，例如 iPad 里左右分栏，左栏里的列表一直都保持选中状态的，业务可以重写本方法增加自定义逻辑。
+ */
+- (BOOL)shouldClearSelectionAutomatically;
+
 @end
 
 NS_ASSUME_NONNULL_END

@@ -20,6 +20,7 @@
 #import "QMUIStringPrivate.h"
 
 NSAttributedStringKey const QMUIImageMarginsAttributeName = @"QMUI_attributedImageMargins";
+NSAttributedStringKey const QMUIImageBoundsAttributeName = @"QMUI_attributedImageBounds";
 NSString *const kQMUIImageOriginalAttributedStringKey = @"QMUI_attributedString";
 
 @implementation NSAttributedString (QMUI)
@@ -55,6 +56,7 @@ NSString *const kQMUIImageOriginalAttributedStringKey = @"QMUI_attributedString"
         [string addAttributes:image.qmui_stringAttributes range:NSMakeRange(0, string.length)];
     }
     [string addAttribute:QMUIImageMarginsAttributeName value:[NSValue valueWithUIEdgeInsets:margins] range:NSMakeRange(0, string.length)];
+    [string addAttribute:QMUIImageBoundsAttributeName value:[NSValue valueWithCGRect:attachment.bounds] range:NSMakeRange(0, string.length)];
     return string;
 }
 
@@ -62,6 +64,15 @@ NSString *const kQMUIImageOriginalAttributedStringKey = @"QMUI_attributedString"
     UIGraphicsBeginImageContext(CGSizeMake(width, 1));
     UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
     UIGraphicsEndImageContext();
+    if (!image) {
+        QMUILogWarn(@"NSAttributedString (QMUI)", @"生成宽度为 %.2f 的 image 失败", width);
+        image = [UIImage qmui_imageWithSize:CGSizeMake(width, 1) opaque:NO scale:0 actions:^(CGContextRef  _Nonnull contextRef) {
+        }];
+    }
+    if (!image) {
+        QMUIAssert(NO, @"NSAttributedString (QMUI)", @"再次尝试生成宽度为 %.2f 的 image 失败", width);
+        image = [[UIImage alloc] init];
+    }
     return [self qmui_attributedStringWithImage:image];
 }
 
@@ -190,29 +201,15 @@ NSString *const kQMUIImageOriginalAttributedStringKey = @"QMUI_attributedString"
 
 @implementation QMUIHelper (NSAttributedStringSupports)
 
+/**
+ 默认情况下图片始终底部对齐 baseline，就算在富文本里调整 baselineOffset，图片和文本也会一起移动，所以 margin 里不用考虑 baselineOffset。
+ lineHeight 也不用考虑，因为 lineHeight 不会影响 baseline 的位置，它只会让单行的高度往上拓展，图片和文本依然停留在单行底部。
+ 但有个前提是图片所在的 range 和文本所在的 range 必须设置相同的 attributes，建议添加完 NSTextAttachment 后对整个 attributedText 都设置一遍 attrs。
+ */
 + (CGFloat)topMarginForAttributedImage:(UIImage *)image attributes:(NSDictionary<NSAttributedStringKey,id> *)attributes {
-    if (!image || !attributes) return 0;
-    
-    CGFloat marginTop = 0;
-    CGFloat fontCapHeight = ({
-        UIFont *font = attributes[NSFontAttributeName];
-        font ? font.capHeight : 0;
-    });
-    CGFloat fontLineHeight = ({
-        UIFont *font = attributes[NSFontAttributeName];
-        font ? font.lineHeight : 0;
-    });
-    CGFloat lineHeight = ({
-        NSParagraphStyle *paragraphStyle = attributes[NSParagraphStyleAttributeName];
-        paragraphStyle ? paragraphStyle.maximumLineHeight : 0;
-    });
-    CGFloat imageHeight = image.size.height;
-    if (fontCapHeight) {
-        marginTop = -(fontCapHeight - imageHeight) / 2;
-    }
-    if (fontLineHeight && lineHeight) {
-        marginTop -= (lineHeight - fontLineHeight) / 2;
-    }
+    if (!image || !attributes || !attributes[NSFontAttributeName]) return 0;
+    UIFont *font = attributes[NSFontAttributeName];
+    CGFloat marginTop = (image.size.height - font.capHeight) / 2;
     return marginTop;
 }
 

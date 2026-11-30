@@ -18,6 +18,7 @@
 #import "QMUICore.h"
 #import "NSString+QMUI.h"
 #import <objc/message.h>
+#import "NSRegularExpression+QMUI.h"
 
 
 @implementation NSObject (QMUI)
@@ -124,6 +125,17 @@
     }
 }
 
+- (void)qmui_getIvarWithName:(NSString *)name getterBlock:(void (^)(Ivar _Nonnull))getterBlock {
+    if (!getterBlock) return;
+    __block BOOL found = NO;
+    [self qmui_enumrateIvarsUsingBlock:^(Ivar  _Nonnull ivar, NSString * _Nonnull ivarDescription) {
+        if (!found && [ivarDescription containsString:name]) {
+            getterBlock(ivar);
+            found = YES;
+        }
+    }];
+}
+
 - (void)qmui_enumrateIvarsUsingBlock:(void (^)(Ivar ivar, NSString *ivarDescription))block {
     [self qmui_enumrateIvarsIncludingInherited:NO usingBlock:block];
 }
@@ -134,7 +146,7 @@
     NSString *ivarList = [self performSelector:NSSelectorFromString(@"_ivarDescription")];
     EndIgnorePerformSelectorLeaksWarning
     NSError *error;
-    NSRegularExpression *reg = [NSRegularExpression regularExpressionWithPattern:[NSString stringWithFormat:@"in %@:(.*?)((?=in \\w+:)|$)", NSStringFromClass(self.class)] options:NSRegularExpressionDotMatchesLineSeparators error:&error];
+    NSRegularExpression *reg = [NSRegularExpression qmui_cachedRegularExpressionWithPattern:[NSString stringWithFormat:@"in %@:(.*?)((?=in \\w+:)|$)", NSStringFromClass(self.class)] options:NSRegularExpressionDotMatchesLineSeparators error:&error];
     if (!error) {
         NSArray<NSTextCheckingResult *> *result = [reg matchesInString:ivarList options:NSMatchingReportCompletion range:NSMakeRange(0, ivarList.length)];
         [result enumerateObjectsUsingBlock:^(NSTextCheckingResult * _Nonnull obj, NSUInteger idx, BOOL * _Nonnull stop) {
@@ -455,7 +467,7 @@ BeginIgnorePerformSelectorLeaksWarning
 
 - (NSString *)qmui_ivarList {
     NSString *systemResult = [self performSelector:NSSelectorFromString(@"_ivarDescription")];
-    NSRegularExpression *regx = [NSRegularExpression regularExpressionWithPattern:@"^(\\s+)(\\S+)" options:NSRegularExpressionCaseInsensitive error:nil];
+    NSRegularExpression *regx = [NSRegularExpression qmui_cachedRegularExpressionWithPattern:@"^(\\s+)(\\S+)" options:NSRegularExpressionCaseInsensitive error:nil];
     NSMutableArray<NSString *> *lines = [systemResult componentsSeparatedByString:@"\n"].mutableCopy;
     [lines enumerateObjectsUsingBlock:^(NSString *line, NSUInteger idx, BOOL * _Nonnull stop) {
         

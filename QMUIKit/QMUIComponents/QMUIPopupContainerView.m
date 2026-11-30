@@ -255,7 +255,9 @@
         _copiedArrowImageLayer.contentsScale = _arrowImageView.image.scale;
     }
     
-    [self layoutDefaultSubviews];
+    if (!CGRectIsEmpty(self.frame)) {
+        [self layoutDefaultSubviews];
+    }
 }
 
 - (void)layoutDefaultSubviews {
@@ -379,7 +381,7 @@
     // 每次都要重新定义 block，否则当不同的 popup 在同一个 sourceBarItem 显示，这个 block 内部得到的 weakSelf 可能是前一次的
     sourceBarItem.qmui_viewLayoutDidChangeBlock = ^(__kindof UIBarItem * _Nonnull item, UIView * _Nullable view) {
         if (!view.window || !weakSelf.superview) return;
-        UIView *convertToView = weakSelf.popupWindow ? UIApplication.sharedApplication.delegate.window : weakSelf.superview;// 对于以 window 方式显示的情况，由于横竖屏旋转时，不同 window 的旋转顺序不同，所以可能导致 sourceBarItem 所在的 window 已经旋转了但 popupWindow 还没旋转（iOS 11 及以后），那么计算出来的坐标就错了，所以这里改为用 UIApplication window
+        UIView *convertToView = weakSelf.popupWindow ?: weakSelf.superview;// 以 window 方式显示时，layoutWithTargetRect: 是按 popupWindow 的坐标系来解释 sourceRect 的，所以这里必须转换到 popupWindow。不能用 UIApplication window，因为两者的方向可能不一致（例如 sourceView 所在的 window 已经横屏，而 App 主 window 仍是竖屏），那样算出来的坐标会整体旋转 90°。横竖屏旋转过程中 popupWindow 可能还没旋转，此时转换结果与 superview.bounds 处于同一坐标系，是自洽的，且 QMUIPopContainerMaskControl 的 layoutSubviews 会在 popupWindow 布局完成后再刷新一次布局
         CGRect rect = [view qmui_convertRect:view.bounds toView:convertToView];
         weakSelf.sourceRect = rect;
     };
@@ -399,7 +401,7 @@
     __weak __typeof(self)weakSelf = self;
     sourceView.qmui_frameDidChangeBlock = ^(__kindof UIView * _Nonnull view, CGRect precedingFrame) {
         if (!view.window || !weakSelf.superview) return;
-        UIView *convertToView = weakSelf.popupWindow ? UIApplication.sharedApplication.delegate.window : weakSelf.superview;// 对于以 window 方式显示的情况，由于横竖屏旋转时，不同 window 的旋转顺序不同，所以可能导致 sourceBarItem 所在的 window 已经旋转了但 popupWindow 还没旋转（iOS 11 及以后），那么计算出来的坐标就错了，所以这里改为用 UIApplication window
+        UIView *convertToView = weakSelf.popupWindow ?: weakSelf.superview;// 以 window 方式显示时，layoutWithTargetRect: 是按 popupWindow 的坐标系来解释 sourceRect 的，所以这里必须转换到 popupWindow。不能用 UIApplication window，因为两者的方向可能不一致（例如 sourceView 所在的 window 已经横屏，而 App 主 window 仍是竖屏），那样算出来的坐标会整体旋转 90°。横竖屏旋转过程中 popupWindow 可能还没旋转，此时转换结果与 superview.bounds 处于同一坐标系，是自洽的，且 QMUIPopContainerMaskControl 的 layoutSubviews 会在 popupWindow 布局完成后再刷新一次布局
         CGRect rect = [view qmui_convertRect:view.bounds toView:convertToView];
         weakSelf.sourceRect = rect;
     };
@@ -697,7 +699,7 @@
         QMUICommonViewController *viewController = (QMUICommonViewController *)self.popupWindow.rootViewController;
         viewController.supportedOrientationMask = [QMUIHelper visibleViewController].supportedInterfaceOrientations;
         
-        self.previousKeyWindow = UIApplication.sharedApplication.keyWindow;
+        self.previousKeyWindow = QMUIHelper.qmui_keyWindow;
         [self.popupWindow makeKeyAndVisible];
         
         isShowingByWindowMode = YES;
@@ -705,6 +707,7 @@
         self.hidden = NO;
     }
     
+    // 此时 self 大小可能为 zero 但必须在这里就触发布局，否则肉眼会看到 popup 从左上角飞到最终位置
     [self updateLayout];
     
     if (self.willShowBlock) {
@@ -798,11 +801,11 @@
 - (void)hideCompletionWithWindowMode:(BOOL)windowMode completion:(void (^)(BOOL))completion {
     if (windowMode) {
         // 恢复 keyWindow 之前做一下检查，避免类似问题 https://github.com/Tencent/QMUI_iOS/issues/90
-        if (UIApplication.sharedApplication.keyWindow == self.popupWindow) {
+        if (QMUIHelper.qmui_keyWindow == self.popupWindow) {
             [self.previousKeyWindow makeKeyWindow];
         }
         
-        // iOS 9 下（iOS 8 和 10 都没问题）需要主动移除，才能令 rootViewController 和 popupWindow 立即释放，不影响后续的 layout 判断，如果不加这两句，虽然 popupWindow 指针被置为 nil，但其实对象还存在，View 层级关系也还在
+        // 主动移除，才能令 rootViewController 和 popupWindow 立即释放，不影响后续的 layout 判断，如果不加这两句，虽然 popupWindow 指针被置为 nil，但其实对象还存在，View 层级关系也还在
         // https://github.com/Tencent/QMUI_iOS/issues/75
         [self removeFromSuperview];
         self.popupWindow.rootViewController = nil;
@@ -836,6 +839,7 @@
 - (void)initPopupContainerViewWindowIfNeeded {
     if (!self.popupWindow) {
         self.popupWindow = [[QMUIPopupContainerViewWindow alloc] init];
+        self.popupWindow.windowScene = QMUIHelper.qmui_activeWindowScene;// UIScene 生命周期下，未关联 windowScene 的 window 无法显示
         self.popupWindow.qmui_capturesStatusBarAppearance = NO;
         self.popupWindow.backgroundColor = UIColorClear;
         self.popupWindow.windowLevel = UIWindowLevelQMUIAlertView;
@@ -861,7 +865,7 @@
 /// 根据内容大小和外部限制的大小，计算出合适的self size（包含箭头）
 - (CGSize)sizeWithContentSize:(CGSize)contentSize sizeThatFits:(CGSize)sizeThatFits {
     CGFloat resultWidth = contentSize.width + UIEdgeInsetsGetHorizontalValue(self.contentEdgeInsets) + self.borderWidth + self.arrowSpacingInHorizontal + (self.arrowSpacingInHorizontal > 0 ? 0 : self.borderWidth);// 当存在箭头时，箭头会叠在 border 上，所以这里只加一条边
-    resultWidth = MAX(MIN(resultWidth, self.maximumWidth), self.minimumWidth);// 宽度必须在最小值和最大值之间
+    resultWidth = MIN(MAX(resultWidth, self.minimumWidth), self.maximumWidth);// 宽度必须在最小值和最大值之间
     resultWidth = flat(resultWidth);
     
     CGFloat resultHeight = contentSize.height + UIEdgeInsetsGetVerticalValue(self.contentEdgeInsets) + self.borderWidth + self.arrowSpacingInVertical + (self.arrowSpacingInVertical > 0 ? 0 : self.borderWidth);// 当存在箭头时，箭头会叠在 border 上，所以这里只加一条边
@@ -1082,7 +1086,9 @@
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    [self.popupContainerView updateLayout];// 横竖屏旋转时，可能 sourceView window 已经旋转，但 popupWindow 尚未旋转，所以在 popupWindow 布局更新完成后再刷新一次 popup 的布局
+    if (!CGRectIsEmpty(self.popupContainerView.frame)) {
+        [self.popupContainerView updateLayout];// 横竖屏旋转时，可能 sourceView window 已经旋转，但 popupWindow 尚未旋转，所以在 popupWindow 布局更新完成后再刷新一次 popup 的布局
+    }
 }
 
 @end

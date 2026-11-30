@@ -27,8 +27,6 @@
 #import "UISearchController+QMUI.h"
 #import "UIGestureRecognizer+QMUI.h"
 
-BeginIgnoreDeprecatedWarning
-
 @class QMUISearchResultsTableViewController;
 
 @protocol QMUISearchResultsTableViewControllerDelegate <NSObject>
@@ -74,12 +72,17 @@ BeginIgnoreDeprecatedWarning
 @property(nonatomic, strong) UIView *snapshotMaskView;
 @property(nonatomic, assign) BOOL dismissBySwipe;
 @property(nonatomic, assign) BOOL hasSetShowsCancelButton;
+/// 发起搜索的宿主控制器。用 weak 避免循环引用。
+/// 侧滑退出搜索时需要对宿主界面做快照，而在 willPresentSearch 时机 searchController.view 尚未添加到层级树，
+/// 无法通过 searchController.view 反查 window，因此保存宿主控制器，通过它稳定地拿到当前界面根视图。
+@property(nonatomic, weak) UIViewController *contentsViewController;
 @end
 
 @implementation QMUISearchController
 
 - (instancetype)initWithContentsViewController:(UIViewController *)viewController resultsViewController:(__kindof UIViewController *)resultsViewController {
     if (self = [super initWithNibName:nil bundle:nil]) {
+        _contentsViewController = viewController;
         // 将 definesPresentationContext 置为 YES 有两个作用：
         // 1、保证从搜索结果界面进入子界面后，顶部的searchBar不会依然停留在navigationBar上
         // 2、使搜索结果界面的tableView的contentInset.top正确适配searchBar
@@ -92,7 +95,7 @@ BeginIgnoreDeprecatedWarning
         self.searchController.delegate = self;
         _searchBar = self.searchController.searchBar;
         if (CGRectIsEmpty(self.searchBar.frame)) {
-            // iOS8 下 searchBar.frame 默认是 CGRectZero，不 sizeToFit 就看不到了
+            // searchBar.frame 默认可能是 CGRectZero，不 sizeToFit 就看不到了
             [self.searchBar sizeToFit];
         }
         [self.searchBar qmui_styledAsQMUISearchBar];
@@ -241,7 +244,9 @@ BeginIgnoreDeprecatedWarning
             CGPoint velocity = [gestureRecognizer velocityInView:gestureRecognizer.view];
             if (CGRectGetMinX(self.searchController.view.frame) > CGRectGetWidth(self.searchController.view.superview.bounds) / 4 && velocity.x > 0) {
                 NSTimeInterval duration = 0.2 * (CGRectGetWidth(self.searchController.view.superview.bounds) - CGRectGetMinX(self.searchController.view.frame)) / CGRectGetWidth(self.searchController.view.superview.bounds);
-                [UIApplication.sharedApplication beginIgnoringInteractionEvents];
+                // 动画期间屏蔽交互（代替已废弃的 -[UIApplication beginIgnoringInteractionEvents]），先记录 window，保证后续一定能成对恢复
+                UIWindow *interactionWindow = [self windowForIgnoringInteractionEvents];
+                interactionWindow.userInteractionEnabled = NO;
                 [UIView animateWithDuration:duration delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
                     self.searchController.view.transform = CGAffineTransformMakeTranslation(CGRectGetWidth(self.searchController.view.superview.bounds), 0);
                     self.snapshotView.transform = CGAffineTransformIdentity;
@@ -257,7 +262,7 @@ BeginIgnoreDeprecatedWarning
                     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                         [self cleanSnapshotObjects];
                         self.dismissBySwipe = NO;
-                        [UIApplication.sharedApplication endIgnoringInteractionEvents];
+                        interactionWindow.userInteractionEnabled = YES;
                     });
                 }];
                 return;
@@ -268,16 +273,22 @@ BeginIgnoreDeprecatedWarning
     }
     
     // reset to active:YES
-    [UIApplication.sharedApplication beginIgnoringInteractionEvents];
+    UIWindow *interactionWindow = [self windowForIgnoringInteractionEvents];
+    interactionWindow.userInteractionEnabled = NO;
     NSTimeInterval duration = 0.2 * CGRectGetMinX(self.searchController.view.frame) / CGRectGetWidth(self.searchController.view.superview.bounds);
     [UIView animateWithDuration:duration delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
         self.searchController.view.transform = CGAffineTransformIdentity;
         self.snapshotView.transform = CGAffineTransformMakeTranslation(snapshotInitialX, 0);
         self.snapshotMaskView.alpha = 1;
     } completion:^(BOOL finished) {
-        [UIApplication.sharedApplication endIgnoringInteractionEvents];
+        interactionWindow.userInteractionEnabled = YES;
         QMUILogInfo(@"QMUISearchController", @"swipeGesture cancelled");
     }];
+}
+
+/// 手势返回动画期间需要屏蔽交互的 window（即手势所在的 window）
+- (UIWindow *)windowForIgnoringInteractionEvents {
+    return self.swipeGestureRecognizer.view.window ?: self.searchController.view.window ?: UIApplication.sharedApplication.delegate.window;
 }
 
 - (void)createSnapshotObjects {
@@ -285,7 +296,12 @@ BeginIgnoreDeprecatedWarning
         self.snapshotMaskView = [[UIView alloc] init];
         self.snapshotMaskView.backgroundColor = [UIColor.blackColor colorWithAlphaComponent:.1];
     }
-    self.snapshotView = [UIApplication.sharedApplication.delegate.window snapshotViewAfterScreenUpdates:NO];
+    // 优先对宿主界面所在 window 的 rootViewController.view 做快照，而非直接对 window 做快照。
+    // 原因：叠加防截屏（secureTextEntry 安全容器）方案时，window 的真实内容被迁移进安全容器层，
+    // 直接对 window 做系统快照会因安全容器不可截而得到空白；而 rootViewController.view 是安全容器
+    // 内部的普通视图，对它单独做快照不会被拦截，能截到真实内容。取不到时退回对 window 做快照。
+    UIView *snapshotSourceView = self.contentsViewController.view.window.rootViewController.view ?: UIApplication.sharedApplication.delegate.window;
+    self.snapshotView = [snapshotSourceView snapshotViewAfterScreenUpdates:NO];
     self.snapshotMaskView.frame = self.snapshotView.bounds;
     [self.snapshotView addSubview:self.snapshotMaskView];
     if (!self.swipeGestureRecognizer) {
@@ -427,8 +443,6 @@ BeginIgnoreDeprecatedWarning
 
 @end
 
-EndIgnoreDeprecatedWarning
-
 @implementation QMUICommonTableViewController (Search)
 
 QMUISynthesizeIdStrongProperty(searchController, setSearchController)
@@ -444,7 +458,7 @@ QMUISynthesizeIdStrongProperty(searchBar, setSearchBar)
         
         ExtendImplementationOfVoidMethodWithSingleArgument([QMUICommonTableViewController class], @selector(viewWillAppear:), BOOL, ^(QMUICommonTableViewController *selfObject, BOOL firstArgv) {
             if (!selfObject.searchController.tableView.allowsMultipleSelection) {
-                [selfObject.searchController.tableView qmui_clearsSelection];
+                [selfObject.searchController.tableView qmui_clearSelection];
             }
         });
         

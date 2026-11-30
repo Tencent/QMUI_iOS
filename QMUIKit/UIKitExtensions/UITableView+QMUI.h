@@ -50,6 +50,12 @@ typedef NS_OPTIONS(NSInteger, QMUITableViewCellPosition) {
 /// 将当前tableView按照QMUI统一定义的宏来渲染外观
 - (void)qmui_styledAsQMUITableView;
 
+/// 获取第一个有效的 indexPath（第一个有 row 的 section 的第一个 row），如果 tableView 没有数据则返回 nil
+@property(nonatomic, readonly, nullable) NSIndexPath *qmui_firstIndexPath;
+
+/// 获取最后一个有效的 indexPath（最后一个有 row 的 section 的最后一个 row），如果 tableView 没有数据则返回 nil
+@property(nonatomic, readonly, nullable) NSIndexPath *qmui_lastIndexPath;
+
 /**
  *  获取某个 view 在 tableView 里的 indexPath
  *
@@ -91,7 +97,7 @@ typedef NS_OPTIONS(NSInteger, QMUITableViewCellPosition) {
 - (QMUITableViewCellPosition)qmui_positionForRowAtIndexPath:(nullable NSIndexPath *)indexPath;
 
 /// 取消选择状态
-- (void)qmui_clearsSelection;
+- (void)qmui_clearSelection;
 
 /**
  * 将指定的row滚到指定的位置（row的顶边缘和指定位置重叠），并对一些特殊情况做保护（例如列表内容不够一屏、要滚动的row是最后一条等）
@@ -117,12 +123,14 @@ typedef NS_OPTIONS(NSInteger, QMUITableViewCellPosition) {
 - (BOOL)qmui_canScroll;
 
 /**
- 等同于 UITableView 自 iOS 11 开始新增的同名方法，但兼容 iOS 11 以下的系统使用。
-
- @param updates insert/delete/reload/move calls
- @param completion completion callback
+ `-[self reloadData]` 被调用前的回调
  */
-- (void)qmui_performBatchUpdates:(void (NS_NOESCAPE ^ _Nullable)(void))updates completion:(void (^ _Nullable)(BOOL finished))completion DEPRECATED_MSG_ATTRIBUTE("请使用系统的 -[UITableView performBatchUpdates:completion:]，QMUI 4.4.0 已不再支持 iOS 10，没必要提供该兼容性之的接口了，后续会删除。");
+@property(nonatomic, copy, nullable) void (^qmui_willReloadDataBlock)(__kindof UITableView *aSelf);
+
+/**
+ `-[self reloadData]` 调用之后的回调
+ */
+@property(nonatomic, copy, nullable) void (^qmui_didReloadDataBlock)(__kindof UITableView *aSelf);
 
 @end
 
@@ -131,13 +139,13 @@ typedef NS_OPTIONS(NSInteger, QMUITableViewCellPosition) {
  使用方式：
  对于 UITableView，通过 -[UITableView initWithStyle:UITableViewStyleInsetGrouped] 初始化 tableView。
  对于 UITableViewController，通过 -[UITableViewController initWithStyle:UITableViewStyleInsetGrouped] 初始化 tableViewController。
- 可通过 @c qmui_insetGroupedCornerRadius @c qmui_insetGroupedHorizontalInset 统一修改圆角值和左右缩进，如果要为不同 indexPath 指定不同圆角值，可在 -[UITableViewDelegate tableView:willDisplayCell:forRowAtIndexPath:] 内修改 cell.layer.cornerRadius 的值。
+ 可通过 @c qmui_insetGroupedCornerRadius @c qmui_insetGroupedHorizontalInset 统一修改圆角值和左右缩进，如果要为不同 indexPath 指定不同圆角值，可修改 cell.qmui_insetGroupedCornerRadius 的值。
  
  @note 对于 sectionHeader/footer，建议使用 QMUITableViewHeaderFooterView，或者继承系统的 UITableViewHeaderFooterView 并重写它的 sizeThatFits:、layoutSubviews 去计算高度和布局，sizeThatFits: 的参数 size.width 即为减去左右缩进后的宽度。如果直接用系统的 UITableViewHeaderFooterView，iOS 10 及以下多行文本时布局会错误，暂时无法解决，但如果业务项目本身不需要支持 iOS 10 及以下系统，那可忽略这个限制。
  */
 @interface UITableView (QMUI_InsetGrouped)
 
-/// 当使用 UITableViewStyleInsetGrouped 时可通过这个属性修改 cell 的圆角值，默认值为 10，也即 iOS 13 系统默认表现。如果要为不同 indexPath 指定不同圆角值，可在 -[UITableViewDelegate tableView:willDisplayCell:forRowAtIndexPath:] 内修改 cell.layer.cornerRadius 的值。
+/// 当使用 UITableViewStyleInsetGrouped 时可通过这个属性修改 cell 的圆角值，默认值为 10，也即 iOS 13 系统默认表现。如果要为不同 indexPath 指定不同圆角值，可修改 cell.qmui_insetGroupedCornerRadius 的值。
 @property(nonatomic, assign) CGFloat qmui_insetGroupedCornerRadius UI_APPEARANCE_SELECTOR;
 
 /// 当使用 UITableViewStyleInsetGrouped 时可通过这个属性修改列表的左右缩进值，默认值为 20，也即 iOS 13 系统默认表现。

@@ -16,6 +16,8 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 
+NS_ASSUME_NONNULL_BEGIN
+
 @protocol QMUIKeyboardManagerDelegate;
 @class QMUIKeyboardUserInfo;
 
@@ -56,7 +58,6 @@
  */
 @property(nonatomic, assign) BOOL ignoreApplicationState UI_APPEARANCE_SELECTOR;
 
-
 + (instancetype)appearance;
 
 /**
@@ -68,7 +69,7 @@
 /**
  *  获取当前所有的 target UIResponder，若不存在则返回 nil
  */
-- (NSArray<UIResponder *> *)allTargetResponders;
+- (nullable NSArray<UIResponder *> *)allTargetResponders;
 
 /**
  *  移除 targetResponder 跟 keyboardManager 的关系，如果成功会返回 YES
@@ -76,53 +77,39 @@
 - (BOOL)removeTargetResponder:(UIResponder *)targetResponder;
 
 /**
- *  把键盘的rect转为相对于view的rect。一般用来把键盘的rect转化为相对于当前 self.view 的 rect，然后获取 y 值来布局对应的 view（这里一般不要获取键盘的高度，因为对于iPad的键盘，浮动状态下键盘的高度往往不是我们想要的）。
- *  @param rect 键盘的rect，一般拿 keyboardUserInfo.endFrame
- *  @param view 一个特定的view或者window，如果传入nil则相对有当前的 mainWindow
+ *  将键盘 rect（系统的键盘坐标是基于屏幕坐标系） 转换到指定 view/window 所在的坐标系。
+ *  @note 由于计算过程不考虑是否与 view.bounds 重叠/相交，所以返回的 rect 可能溢出到 view 之外。
+ *  @param rect 键盘的 rect，一般从 keyboardUserInfo.endFrame 获取。
+ *  @param view 指定的 view 或 window，如果传 nil 则返回参数 rect 的值。
  */
-+ (CGRect)convertKeyboardRect:(CGRect)rect toView:(UIView *)view;
++ (CGRect)convertKeyboardRect:(CGRect)rect toView:(nullable UIView *)view;
 
 /**
- *  获取键盘到顶部到相对于view底部的距离，这个值在某些情况下会等于endFrame.size.height或者visibleKeyboardHeight，不过在iPad浮动键盘的时候就包括了底部的空隙。所以建议使用这个方法。
+ *  键盘面板的私有view，如果是 local keyboard 则可以拿到真正的 view 引用，如果非 local keyboard（其他 App 升起的键盘）则只能拿到与键盘位置相同的虚拟占位的 view。
+ *  @note 直接获取该 view 的 frame 是无意义的，应该使用 `keyboardRectInScreenCoordinates` 。
  */
-+ (CGFloat)distanceFromMinYToBottomInView:(UIView *)view keyboardRect:(CGRect)rect;
+@property(class, nonatomic, strong, readonly, nullable) UIView *keyboardView;
 
 /**
- *  根据键盘的动画参数自己构建一个动画，调用者只需要设置view的位置即可
+ *  是否有键盘在显示。
+ *  即便是在键盘的 delegate 里要判断键盘是否可见，也建议用本方法，而非用 -[QMUIKeyboardUserInfo heightInView:]，后者专用于布局，所以在 iPad 浮动键盘情况下也可能返回0，或者在 App 处于台前调度模式下（此时键盘不一定和 App 窗口有布局重叠区域）无法得到合法高度，所以无法用于判断是否可见。
  */
-+ (void)animateWithAnimated:(BOOL)animated keyboardUserInfo:(QMUIKeyboardUserInfo *)keyboardUserInfo animations:(void (^)(void))animations completion:(void (^)(BOOL finished))completion;
+@property(class, nonatomic, assign, readonly, getter=isKeyboardVisible) BOOL keyboardVisible;
+
+/// 是否浮动键盘（若当前键盘不可见则返回 NO）
+@property(class, nonatomic, assign, readonly, getter=isFloatingKeyboard) BOOL floatingKeyboard;
 
 /**
- *  这个方法特殊处理 iPad Pro 外接键盘的情况。使用外接键盘在完全不显示键盘的时候，不会调用willShow的通知，所以导致一些通过willShow回调来显示targetResponder的场景（例如微信朋友圈的评论输入框）无法把targetResponder正常的显示出来。通过这个方法，你只需要关心你的show和hide的状态就好了，不需要关心是否 iPad Pro 的情况。
- *  @param showBlock 键盘显示回调的block，不能把showBlock理解为系统的show通知，而是你有输入框聚焦了并且期望键盘显示出来。
- *  @param hideBlock 键盘隐藏回调的block，不能把hideBlock理解为系统的hide通知，而是键盘即将消失在界面上并且你期望跟随键盘变化的UI回到默认状态。
+ *  在屏幕坐标系内的键盘 rect，如果当前键盘不可见则返回 CGRectZero
+ *  @note 在 heightInView: 里，浮动键盘的高度永远为0，但通过这个属性得到的尺寸是真实的键盘尺寸。
  */
-+ (void)handleKeyboardNotificationWithUserInfo:(QMUIKeyboardUserInfo *)keyboardUserInfo showBlock:(void (^)(QMUIKeyboardUserInfo *keyboardUserInfo))showBlock hideBlock:(void (^)(QMUIKeyboardUserInfo *keyboardUserInfo))hideBlock;
+@property(class, nonatomic, assign, readonly) CGRect keyboardRectInScreenCoordinates;
 
 /**
- *  键盘面板的私有view，可能为nil
+ *  获取当前键盘在view上的可见高度，也就是键盘和view重叠的高度。如果view=nil，则直接返回键盘的实际高度。
+ *  如果当前是 iPad 浮动键盘，则返回 view.safeAreaInsets.bottom。
  */
-+ (UIView *)keyboardView;
-
-/**
- *  键盘面板所在的私有window，可能为nil
- */
-+ (UIWindow *)keyboardWindow;
-
-/**
- *  是否有键盘在显示
- */
-+ (BOOL)isKeyboardVisible;
-
-/**
- *  当期那键盘相对于屏幕的frame
- */
-+ (CGRect)currentKeyboardFrame;
-
-/**
- *  当前键盘高度键盘的可见高度
- */
-+ (CGFloat)visibleKeyboardHeight;
++ (CGFloat)heightInView:(UIView *)view;
 
 @end
 
@@ -140,29 +127,20 @@
 @property(nonatomic, strong, readonly) NSNotification *notification;
 
 /**
- *  notification自带的userInfo
- */
-@property(nonatomic, strong, readonly) NSDictionary *originUserInfo;
-
-/**
  *  触发键盘事件的UIResponder，注意这里的 `targetResponder` 不一定是通过 `addTargetResponder:` 添加的 UIResponder，而是当前触发键盘事件的 UIResponder。
  */
 @property(nonatomic, weak, readonly) UIResponder *targetResponder;
 
 /**
- *  获取键盘实际宽度
+ 如果当前 targetResponder 是个输入框（UITextInput），则可通过这个属性得知当前是否为第三方输入法
  */
-@property(nonatomic, assign, readonly) CGFloat width;
-
-/**
- *  获取键盘的实际高度
- */
-@property(nonatomic, assign, readonly) CGFloat height;
+@property(nonatomic, assign) BOOL isExtensionInput;
 
 /**
  *  获取当前键盘在view上的可见高度，也就是键盘和view重叠的高度。如果view=nil，则直接返回键盘的实际高度。
+ *  如果当前是 iPad 浮动键盘，则返回 view.safeAreaInsets.bottom。
  */
-- (CGFloat)heightInView:(UIView *)view;
+- (CGFloat)heightInView:(nullable UIView *)view;
 
 /**
  *  获取键盘beginFrame
@@ -190,9 +168,16 @@
 @property(nonatomic, assign, readonly) UIViewAnimationOptions animationOptions;
 
 /**
- *  当前是否浮动键盘
+ 一般在 keyboardWillChangeFrame 事件里用，会自动判断当前键盘是要显示还是要隐藏（兼容外接键盘、浮动键盘等特殊情况），业务只需分别将 show/hide 时要做的事情放在 block 里即可。
+ @param view 计算键盘高度时使用的 view，一般传当前的 UIViewController.view
+ @param animated 是否要对 showBlock、hideBlock 自动应用动画
+ @param showBlock 业务在键盘显示时要做的事情，其中参数 aKeyboardHeight 是键盘与 view 真正重叠的区域的高度，如果是浮动键盘则固定为0
+ @param hideBlock 业务在键盘隐藏时要做的事情，其中参数 aKeyboardHeight 是键盘与 view 真正重叠的区域的高度，如果是浮动键盘则固定为0
  */
-@property(nonatomic, assign, readonly) BOOL isFloatingKeyboard;
+- (void)performInView:(__kindof UIView *)view
+             animated:(BOOL)animated
+            showBlock:(void (^)(__kindof UIView *aView, QMUIKeyboardUserInfo *aUserInfo, CGFloat aKeyboardHeight))showBlock
+            hideBlock:(void (^)(__kindof UIView *aView, QMUIKeyboardUserInfo *aUserInfo, CGFloat aKeyboardHeight))hideBlock;
 
 @end
 
@@ -216,7 +201,7 @@
 
 /**
  *  键盘frame即将发生变化。
- *  这个delegate除了对应系统的willChangeFrame通知外，在iPad下还增加了监听键盘frame变化的KVO来处理浮动键盘，所以调用次数会比系统默认多。需要让界面或者某个view跟随键盘运动，建议在这个通知delegate里面实现，因为willShow和willHide在手机上是准确的，但是在iPad的浮动键盘下是不准确的。另外，如果不需要跟随浮动键盘运动，那么在逻辑代码里面可以通过判断键盘的位置来过滤这种浮动的情况。
+ *  对于 iPad 浮动键盘场景在显示完成后拖动过程中而言，系统的 willChange 里的 endFrame 为空，QMUI 这个方法里会做保护，用 beginFrame 来代替 endFrame。只有 didChange 里拿到的 endFrame 才是准确的。
  */
 - (void)keyboardWillChangeFrameWithUserInfo:(QMUIKeyboardUserInfo *)keyboardUserInfo;
 
@@ -237,35 +222,36 @@
 
 @end
 
-@interface UIResponder (KeyboardManager)
-
-/// 持有KeyboardManager对象
-@property(nonatomic, strong) QMUIKeyboardManager *qmui_keyboardManager;
-
+@interface UIResponder (QMUIKeyboardManager)<QMUIKeyboardManagerDelegate>
+@property(nonatomic, strong, readonly, nullable) QMUIKeyboardManager *qmui_keyboardManager;
+@property(nonatomic, copy, nullable) void (^qmui_keyboardWillShowNotificationBlock)(QMUIKeyboardUserInfo *keyboardUserInfo);
+@property(nonatomic, copy, nullable) void (^qmui_keyboardDidShowNotificationBlock)(QMUIKeyboardUserInfo *keyboardUserInfo);
+@property(nonatomic, copy, nullable) void (^qmui_keyboardWillHideNotificationBlock)(QMUIKeyboardUserInfo *keyboardUserInfo);
+@property(nonatomic, copy, nullable) void (^qmui_keyboardDidHideNotificationBlock)(QMUIKeyboardUserInfo *keyboardUserInfo);
+@property(nonatomic, copy, nullable) void (^qmui_keyboardWillChangeFrameNotificationBlock)(QMUIKeyboardUserInfo *keyboardUserInfo);
+@property(nonatomic, copy, nullable) void (^qmui_keyboardDidChangeFrameNotificationBlock)(QMUIKeyboardUserInfo *keyboardUserInfo);
 @end
 
-@interface UITextField (QMUI_KeyboardManager)
+/**
+ 对于 UIViewController 优先推荐用以下两个 block，而不是自己构造一个 QMUIKeyboardManager 对象。
+ 好处是能自动处理：
+ 1. 避免进入界面就默认升起键盘时可能产生的界面抖动
+ 2. 键盘显示时手势返回，过程中会看到键盘固定不动但界面布局在往下掉
+ 3. 自动屏蔽界面显示/隐藏时的键盘事件的动画，只有在界面正在显示时的键盘事件才有动画
+ 4. 自动获取与当前界面 self.view 重叠的键盘区域的高度
+ */
+@interface UIViewController (QMUIKeyboardManager)
 
-/// 键盘相关block，搭配QMUIKeyboardManager一起使用
+/// 在键盘事件里更新，便于业务 vc 在其他方法里访问当前键盘的显隐状态。会先被赋值，然后才调用 qmui_keyboardShowAnimationBlock、qmui_keyboardHideAnimationBlock。
+/// @note 要使用了 qmui_keyboardShowAnimationBlock 或 qmui_keyboardHideAnimationBlock 后才有意义。
+@property(nonatomic, assign, readonly) BOOL qmui_keyboardVisible;
 
-@property(nonatomic, copy) void (^qmui_keyboardWillShowNotificationBlock)(QMUIKeyboardUserInfo *keyboardUserInfo);
-@property(nonatomic, copy) void (^qmui_keyboardWillHideNotificationBlock)(QMUIKeyboardUserInfo *keyboardUserInfo);
-@property(nonatomic, copy) void (^qmui_keyboardWillChangeFrameNotificationBlock)(QMUIKeyboardUserInfo *keyboardUserInfo);
-@property(nonatomic, copy) void (^qmui_keyboardDidShowNotificationBlock)(QMUIKeyboardUserInfo *keyboardUserInfo);
-@property(nonatomic, copy) void (^qmui_keyboardDidHideNotificationBlock)(QMUIKeyboardUserInfo *keyboardUserInfo);
-@property(nonatomic, copy) void (^qmui_keyboardDidChangeFrameNotificationBlock)(QMUIKeyboardUserInfo *keyboardUserInfo);
+/// 在键盘事件里更新，便于业务 vc 在其他方法里访问当前键盘的高度。会先被赋值，然后才调用 qmui_keyboardShowAnimationBlock、qmui_keyboardHideAnimationBlock。
+/// @note 要使用了 qmui_keyboardShowAnimationBlock 或 qmui_keyboardHideAnimationBlock 后才有意义。
+@property(nonatomic, assign, readonly) CGFloat qmui_keyboardHeightInView;
 
+@property(nonatomic, copy, nullable) void (^qmui_keyboardShowAnimationBlock)(__kindof UIView *aView, QMUIKeyboardUserInfo *aUserInfo, CGFloat aKeyboardHeight);
+@property(nonatomic, copy, nullable) void (^qmui_keyboardHideAnimationBlock)(__kindof UIView *aView, QMUIKeyboardUserInfo *aUserInfo, CGFloat aKeyboardHeight);
 @end
 
-@interface UITextView (QMUI_KeyboardManager)
-
-/// 键盘相关block，搭配QMUIKeyboardManager一起使用
-
-@property(nonatomic, copy) void (^qmui_keyboardWillShowNotificationBlock)(QMUIKeyboardUserInfo *keyboardUserInfo);
-@property(nonatomic, copy) void (^qmui_keyboardWillHideNotificationBlock)(QMUIKeyboardUserInfo *keyboardUserInfo);
-@property(nonatomic, copy) void (^qmui_keyboardWillChangeFrameNotificationBlock)(QMUIKeyboardUserInfo *keyboardUserInfo);
-@property(nonatomic, copy) void (^qmui_keyboardDidShowNotificationBlock)(QMUIKeyboardUserInfo *keyboardUserInfo);
-@property(nonatomic, copy) void (^qmui_keyboardDidHideNotificationBlock)(QMUIKeyboardUserInfo *keyboardUserInfo);
-@property(nonatomic, copy) void (^qmui_keyboardDidChangeFrameNotificationBlock)(QMUIKeyboardUserInfo *keyboardUserInfo);
-
-@end
+NS_ASSUME_NONNULL_END

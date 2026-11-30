@@ -20,15 +20,78 @@
 #import "UIViewController+QMUI.h"
 #import "QMUIKit.h"// 为了引入其中定义的 QMUI_VERSION
 
-// 在 iOS 8 - 11 上实际测量得到
-// Measured on iOS 8 - 11
+@interface UINavigationItem (QMUIConfiguration_Private)
+
+/// 实现在 UINavigationItem+QMUI.m，只给配置表的 shouldFixNavigationBarCollapsingToZeroHeightBug 使用，不对业务暴露
++ (void)qmui_fixCollapsingToZeroHeightBugIfNeeded;
+@end
+
+@interface UINavigationBar (QMUIConfiguration_Private)
+
+/// 实现在 UINavigationBar+QMUI.m，只给配置表的 navBarButtonSpacing 使用，不对业务暴露
++ (void)qmui_applyBarButtonSpacingIfNeeded;
+
+/// 实现在 UINavigationBar+QMUI.m，只给配置表的 navBarButtonSpacing 使用，不对业务暴露
+- (void)qmui_updateBarButtonSpacing;
+@end
+
+@interface UINavigationController (QMUIConfiguration_Private)
+
+/// 实现在 UINavigationController+QMUI.m，只给配置表的 shouldFixNavigationBarCoveringViewBug 使用，不对业务暴露
++ (void)qmui_fixNavigationBarCoveringViewBugIfNeeded;
+@end
+
+@interface UINavigationBar (QMUIConfiguration_Private)
+
+/// 实现在 UINavigationBar+QMUI.m，只给配置表的 shouldFixNavigationBarTitleViewDetachedBug 使用，不对业务暴露
++ (void)qmui_fixTitleViewDetachedBugIfNeeded;
+@end
+
+@interface UIScrollView (QMUIConfiguration_Private)
+
+#ifdef IOS26_SDK_ALLOWED
+/// 实现在 UIScrollView+QMUI.m，只给配置表的 shouldHideScrollEdgeEffect 使用，不对业务暴露
++ (void)qmui_hideScrollEdgeEffectIfNeeded API_AVAILABLE(ios(26.0));
+#endif
+@end
+
+/**
+ *  把业务自定义的返回箭头补白后喂给系统 UINavigationBar.backIndicatorImage 时所用的「对齐画布」尺寸，
+ *  由 sizeNavBarBackIndicatorImageAutomatically 控制是否启用，补白实现见 setNavBarBackIndicatorImage:。
+ *
+ *  这个值最初是在 iOS 8 - 11 上实测得到的系统返回箭头图片尺寸（当年系统用的是普通 bitmap 资源，
+ *  箭头基本填满画布，因此「画布尺寸一致」与「视觉位置对齐」是同一件事）。
+ *  Originally measured on iOS 8 - 11.
+ *
+ *  iOS 13 之后系统改用 SF Symbol（chevron.backward），两个目标就分离了，但这个值仍然接近最优，故沿用：
+ *
+ *  iOS 18.6 / iPhone 16 Pro 实测，系统会把该 imageView 底部对齐到一个固定框（bottom 恒为 89.00），
+ *  所以画布高度 H 直接决定箭头的视觉垂直位置，且由于 QMUI 是上下对称补白，箭头必然落在画布几何中心，
+ *  即 视觉中心 y = 89 - H / 2。而系统 chevron.backward 的箭头视觉中心实测为 78.17
+ *  （注意它的 imageView 画布是 16.33 x 23，几何中心为 77.50，箭头在自己画布里偏下 0.67，
+ *   这是 SF Symbol 画布含 baseline/descender 留白所致），反解得最优 H ≈ 21.67：
+ *      H = 21 -> 78.50，误差 +0.33（当前取值）
+ *      H = 22 -> 78.00，误差 -0.17
+ *      H = 23 -> 77.50，误差 -0.67
+ *  可见「补白到和系统画布一样的 23」反而更差，因为对称补白无法复现 chevron 自身偏下 0.67 的偏置。
+ *  22 虽然略优于 21，但差异不足一个物理像素（@3x 下 PixelOne ≈ 0.333），不值得改动已有业务的箭头位置。
+ *
+ *  宽度方向：iOS 18.6 下该图是左对齐的（实测各场景 imageView x 恒为 8.00），所以宽度取 13 还是系统的
+ *  16.33 都不影响位置；补白时多出来的宽度全部加在右侧即可。
+ *
+ *  @warning 以上实测仅覆盖 iPhone 16 Pro / iOS 18.6 这一个点，其他机型与系统版本未覆盖；
+ *  iOS 26+ 的液态玻璃下该图改为水平+垂直居中，上述推导不适用。
+ *
+ *  @warning 不要和 QMUINavigationButton.m 里的 kQMUISelfDrawnBackIndicatorImageSize（13 x 23）混淆，
+ *  那个是 QMUI 自绘箭头的视觉尺寸，走的是按钮内垂直居中的路径，画布高度不参与对齐计算。
+ */
 const CGSize kUINavigationBarBackIndicatorImageSize = {13, 21};
 
 @interface QMUIConfiguration ()
 
-@property(nonatomic, strong) UINavigationBarAppearance *navigationBarAppearance API_AVAILABLE(ios(15.0));
-@property(nonatomic, strong) UIToolbarAppearance *toolBarAppearance API_AVAILABLE(ios(15.0));
-@property(nonatomic, strong) UITabBarAppearance *tabBarAppearance API_AVAILABLE(ios(13.0));
+@property(nonatomic, strong) UINavigationBarAppearance *navigationBarAppearance;
+@property(nonatomic, strong) UIToolbarAppearance *toolBarAppearance;
+@property(nonatomic, strong) UITabBarAppearance *tabBarAppearance;
 @end
 
 @implementation UIViewController (QMUIConfiguration)
@@ -173,9 +236,15 @@ static BOOL QMUI_hasAppliedInitialTemplate;
     self.navBarHighlightedAlpha = 0.2f;
     self.navBarDisabledAlpha = 0.2f;
     self.sizeNavBarBackIndicatorImageAutomatically = YES;
+    // 这里必须直接写 ivar 而不是走 setter：setter 会遍历已存在的 navigationController 去刷新界面，
+    // 而该遍历会访问 UIApplication.connectedScenes，此时我们正处在 sharedInstance 的 dispatch_once 内部，
+    // 一旦遍历过程中有任何代码读配置表（QMUICMI 宏会再次调用 sharedInstance）就会死锁。
+    // 同类问题见下方 IS_XCTEST 的处理以及 https://github.com/Tencent/QMUI_iOS/issues/1479
+    // 默认值阶段也没有刷新的必要：此时既没有界面，也不需要安装 hook（-1 表示不干预）。
+    _navBarButtonSpacing = -1;// -1 表示保持系统默认间距，详见 QMUIConfiguration.h 里的注释
     self.navBarLoadingMarginRight = 3;
     self.navBarAccessoryViewMarginLeft = 5;
-    self.navBarActivityIndicatorViewStyle = UIActivityIndicatorViewStyleGray;
+    self.navBarActivityIndicatorViewStyle = UIActivityIndicatorViewStyleMedium;
     
     // XCTest 会在 dispatch_once 里访问 UIScreen 引发死锁，所以屏蔽掉
     // https://github.com/Tencent/QMUI_iOS/issues/1479
@@ -216,9 +285,7 @@ static BOOL QMUI_hasAppliedInitialTemplate;
     self.tableViewSectionFooterAccessoryMargins = UIEdgeInsetsMake(0, 15, 0, 0);
     self.tableViewSectionHeaderContentInset = UIEdgeInsetsMake(4, 15, 4, 15);
     self.tableViewSectionFooterContentInset = UIEdgeInsetsMake(4, 15, 4, 15);
-    if (@available(iOS 15.0, *)) {
-        self.tableViewSectionHeaderTopPadding = UITableViewAutomaticDimension;
-    }
+    self.tableViewSectionHeaderTopPadding = UITableViewAutomaticDimension;
 
     
     self.tableViewGroupedSeparatorColor = self.tableViewSeparatorColor;
@@ -232,9 +299,7 @@ static BOOL QMUI_hasAppliedInitialTemplate;
     self.tableViewGroupedSectionFooterDefaultHeight = UITableViewAutomaticDimension;
     self.tableViewGroupedSectionHeaderContentInset = UIEdgeInsetsMake(16, 15, 8, 15);
     self.tableViewGroupedSectionFooterContentInset = UIEdgeInsetsMake(8, 15, 2, 15);
-    if (@available(iOS 15.0, *)) {
-        self.tableViewInsetGroupedSectionHeaderTopPadding = UITableViewAutomaticDimension;
-    }
+    self.tableViewInsetGroupedSectionHeaderTopPadding = UITableViewAutomaticDimension;
     
     self.tableViewInsetGroupedCornerRadius = 10;
     self.tableViewInsetGroupedHorizontalInset = PreferredValueForVisualDevice(20, 15);
@@ -249,9 +314,7 @@ static BOOL QMUI_hasAppliedInitialTemplate;
     self.tableViewInsetGroupedSectionFooterDefaultHeight = self.tableViewGroupedSectionFooterDefaultHeight;
     self.tableViewInsetGroupedSectionHeaderContentInset = self.tableViewGroupedSectionHeaderContentInset;
     self.tableViewInsetGroupedSectionFooterContentInset = self.tableViewGroupedSectionFooterContentInset;
-    if (@available(iOS 15.0, *)) {
-        self.tableViewInsetGroupedSectionHeaderTopPadding = UITableViewAutomaticDimension;
-    }
+    self.tableViewInsetGroupedSectionHeaderTopPadding = UITableViewAutomaticDimension;
     
     #pragma mark - UIWindowLevel
     self.windowLevelQMUIAlertView = UIWindowLevelAlert - 4.0;
@@ -325,58 +388,32 @@ static BOOL QMUI_hasAppliedInitialTemplate;
 }
 
 - (void)updateNavigationBarBarAppearance {
-#ifdef IOS15_SDK_ALLOWED
-    if (@available(iOS 15.0, *)) {
-        if (QMUIHelper.canUpdateAppearance) {
-            UINavigationBar.qmui_appearanceConfigured.standardAppearance = self.navigationBarAppearance;
-            if (QMUICMIActivated && NavBarUsesStandardAppearanceOnly) {
-                UINavigationBar.qmui_appearanceConfigured.scrollEdgeAppearance = self.navigationBarAppearance;
-            }
+    if (QMUIHelper.canUpdateAppearance) {
+        UINavigationBar.qmui_appearanceConfigured.standardAppearance = self.navigationBarAppearance;
+        if (QMUICMIActivated && NavBarUsesStandardAppearanceOnly) {
+            UINavigationBar.qmui_appearanceConfigured.scrollEdgeAppearance = self.navigationBarAppearance;
         }
     }
-#endif
 }
 
 - (void)setNavBarButtonFont:(UIFont *)navBarButtonFont {
     [QMUIConfiguration performAction:^{
         _navBarButtonFont = navBarButtonFont;
-#ifdef IOS15_SDK_ALLOWED
-        if (@available(iOS 15.0, *)) {
-            NSMutableDictionary<NSAttributedStringKey, id> *titleTextAttributes = self.navigationBarAppearance.buttonAppearance.normal.titleTextAttributes.mutableCopy;
-            titleTextAttributes[NSFontAttributeName] = navBarButtonFont;
-            self.navigationBarAppearance.buttonAppearance.normal.titleTextAttributes = titleTextAttributes;
-            [self updateNavigationBarBarAppearance];
-        } else {
-#endif
-            // by molice 2017-08-04 只要用 appearence 的方式修改 UIBarButtonItem 的 font，就会导致界面切换时 UIBarButtonItem 抖动，系统的问题，所以暂时不修改 appearance。
-            // by molice 2018-06-14 iOS 11 观察貌似又没抖动了，先试试看
-            
-            if (QMUIHelper.canUpdateAppearance) {
-                UIBarButtonItem *barButtonItemAppearance = [UIBarButtonItem appearanceWhenContainedInInstancesOfClasses:@[[UINavigationBar class]]];
-                NSDictionary<NSAttributedStringKey,id> *attributes = navBarButtonFont ? @{NSFontAttributeName: navBarButtonFont} : nil;
-                [barButtonItemAppearance setTitleTextAttributes:attributes forState:UIControlStateNormal];
-                [barButtonItemAppearance setTitleTextAttributes:attributes forState:UIControlStateHighlighted];
-                [barButtonItemAppearance setTitleTextAttributes:attributes forState:UIControlStateDisabled];
-            }
-#ifdef IOS15_SDK_ALLOWED
-        }
-#endif
+        NSMutableDictionary<NSAttributedStringKey, id> *titleTextAttributes = self.navigationBarAppearance.buttonAppearance.normal.titleTextAttributes.mutableCopy;
+        titleTextAttributes[NSFontAttributeName] = navBarButtonFont;
+        self.navigationBarAppearance.buttonAppearance.normal.titleTextAttributes = titleTextAttributes;
+        [self updateNavigationBarBarAppearance];
     } ifValueChanged:_navBarButtonFont newValue:navBarButtonFont];
 }
 
 - (void)setNavBarButtonFontBold:(UIFont *)navBarButtonFontBold {
-    // iOS 15 以前无法专门对 Done 类型设置样式，所以这里只对 iOS 15 生效
-    if (@available(iOS 15.0, *)) {
-        [QMUIConfiguration performAction:^{
-            _navBarButtonFontBold = navBarButtonFontBold;
-#ifdef IOS15_SDK_ALLOWED
-            NSMutableDictionary<NSAttributedStringKey, id> *titleTextAttributes = self.navigationBarAppearance.doneButtonAppearance.normal.titleTextAttributes.mutableCopy;
-            titleTextAttributes[NSFontAttributeName] = navBarButtonFontBold;
-            self.navigationBarAppearance.doneButtonAppearance.normal.titleTextAttributes = titleTextAttributes;
-            [self updateNavigationBarBarAppearance];
-#endif
-        } ifValueChanged:_navBarButtonFontBold newValue:navBarButtonFontBold];
-    }
+    [QMUIConfiguration performAction:^{
+        _navBarButtonFontBold = navBarButtonFontBold;
+        NSMutableDictionary<NSAttributedStringKey, id> *titleTextAttributes = self.navigationBarAppearance.doneButtonAppearance.normal.titleTextAttributes.mutableCopy;
+        titleTextAttributes[NSFontAttributeName] = navBarButtonFontBold;
+        self.navigationBarAppearance.doneButtonAppearance.normal.titleTextAttributes = titleTextAttributes;
+        [self updateNavigationBarBarAppearance];
+    } ifValueChanged:_navBarButtonFontBold newValue:navBarButtonFontBold];
 }
 
 - (void)setNavBarTintColor:(UIColor *)navBarTintColor {
@@ -393,17 +430,13 @@ static BOOL QMUI_hasAppliedInitialTemplate;
     [QMUIConfiguration performAction:^{
         _navBarBarTintColor = navBarBarTintColor;
         
-        // iOS 15 虽然不通过旧 API 设置样式，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里不做 if iOS 15 的屏蔽。
+        // 虽然样式统一通过 UIBarAppearance 设置，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里依然要设置旧 API。
         if (QMUIHelper.canUpdateAppearance) {
             UINavigationBar.qmui_appearanceConfigured.barTintColor = navBarBarTintColor;
         }
         
-#ifdef IOS15_SDK_ALLOWED
-        if (@available(iOS 15.0, *)) {
-            self.navigationBarAppearance.backgroundColor = navBarBarTintColor;
-            [self updateNavigationBarBarAppearance];
-        }
-#endif
+        self.navigationBarAppearance.backgroundColor = navBarBarTintColor;
+        [self updateNavigationBarBarAppearance];
         
         [self.appearanceUpdatingNavigationControllers enumerateObjectsUsingBlock:^(UINavigationController * _Nonnull navigationController,NSUInteger idx, BOOL * _Nonnull stop) {
             if (![navigationController.topViewController respondsToSelector:@selector(qmui_navigationBarBarTintColor)]) {
@@ -417,14 +450,10 @@ static BOOL QMUI_hasAppliedInitialTemplate;
     [QMUIConfiguration performAction:^{
         _navBarShadowImage = navBarShadowImage;
         
-#ifdef IOS15_SDK_ALLOWED
-        if (@available(iOS 15.0, *)) {
-            self.navigationBarAppearance.shadowImage = navBarShadowImage;
-            [self updateNavigationBarBarAppearance];
-        }
-#endif
+        self.navigationBarAppearance.shadowImage = navBarShadowImage;
+        [self updateNavigationBarBarAppearance];
         
-        // iOS 15 虽然不通过旧 API 设置样式，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里不做 if iOS 15 的屏蔽。
+        // 虽然样式统一通过 UIBarAppearance 设置，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里依然要设置旧 API。
         [self configureNavBarShadowImage];
         
     } ifValueChanged:_navBarShadowImage newValue:!navBarShadowImage ? _navBarShadowImage : navBarShadowImage];// NavBarShadowImage 特殊一点，因为它在 NavBarShadowImageColor 里又会被赋值，所以这里对常见的组合“image = nil && imageColor = xxx”做特殊处理，避免误以为 valueChanged
@@ -434,13 +463,10 @@ static BOOL QMUI_hasAppliedInitialTemplate;
     [QMUIConfiguration performAction:^{
         _navBarShadowImageColor = navBarShadowImageColor;
         
-#ifdef IOS15_SDK_ALLOWED
-        if (@available(iOS 15.0, *)) {
-            self.navigationBarAppearance.shadowColor = navBarShadowImageColor;
-            [self updateNavigationBarBarAppearance];
-        }
-#endif
-        // iOS 15 虽然不通过旧 API 设置样式，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里不做 if iOS 15 的屏蔽。
+        self.navigationBarAppearance.shadowColor = navBarShadowImageColor;
+        [self updateNavigationBarBarAppearance];
+        
+        // 虽然样式统一通过 UIBarAppearance 设置，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里依然要设置旧 API。
         [self configureNavBarShadowImage];
         
     } ifValueChanged:_navBarShadowImageColor newValue:navBarShadowImageColor];
@@ -476,17 +502,13 @@ static BOOL QMUI_hasAppliedInitialTemplate;
     [QMUIConfiguration performAction:^{
         _navBarStyle = navBarStyle;
         
-        // iOS 15 虽然不通过旧 API 设置样式，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里不做 if iOS 15 的屏蔽。
+        // 虽然样式统一通过 UIBarAppearance 设置，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里依然要设置旧 API。
         if (QMUIHelper.canUpdateAppearance) {
             UINavigationBar.qmui_appearanceConfigured.barStyle = navBarStyle;
         }
         
-#ifdef IOS15_SDK_ALLOWED
-        if (@available(iOS 15.0, *)) {
-            self.navigationBarAppearance.backgroundEffect = [UIBlurEffect effectWithStyle:navBarStyle == UIBarStyleDefault ? UIBlurEffectStyleSystemChromeMaterialLight : UIBlurEffectStyleSystemChromeMaterialDark];
-            [self updateNavigationBarBarAppearance];
-        }
-#endif
+        self.navigationBarAppearance.backgroundEffect = [UIBlurEffect effectWithStyle:navBarStyle == UIBarStyleDefault ? UIBlurEffectStyleSystemChromeMaterialLight : UIBlurEffectStyleSystemChromeMaterialDark];
+        [self updateNavigationBarBarAppearance];
         
         [self.appearanceUpdatingNavigationControllers enumerateObjectsUsingBlock:^(UINavigationController * _Nonnull navigationController,NSUInteger idx, BOOL * _Nonnull stop) {
             if (![navigationController.topViewController respondsToSelector:@selector(qmui_navigationBarStyle)]) {
@@ -500,17 +522,13 @@ static BOOL QMUI_hasAppliedInitialTemplate;
     [QMUIConfiguration performAction:^{
         _navBarBackgroundImage = navBarBackgroundImage;
         
-        // iOS 15 虽然不通过旧 API 设置样式，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里不做 if iOS 15 的屏蔽。
+        // 虽然样式统一通过 UIBarAppearance 设置，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里依然要设置旧 API。
         if (QMUIHelper.canUpdateAppearance) {
             [UINavigationBar.qmui_appearanceConfigured setBackgroundImage:navBarBackgroundImage forBarMetrics:UIBarMetricsDefault];
         }
         
-#ifdef IOS15_SDK_ALLOWED
-        if (@available(iOS 15.0, *)) {
-            self.navigationBarAppearance.backgroundImage = navBarBackgroundImage;
-            [self updateNavigationBarBarAppearance];
-        }
-#endif
+        self.navigationBarAppearance.backgroundImage = navBarBackgroundImage;
+        [self updateNavigationBarBarAppearance];
         
         [self.appearanceUpdatingNavigationControllers enumerateObjectsUsingBlock:^(UINavigationController * _Nonnull navigationController,NSUInteger idx, BOOL * _Nonnull stop) {
             if (![navigationController.topViewController respondsToSelector:@selector(qmui_navigationBarBackgroundImage)]) {
@@ -524,16 +542,12 @@ static BOOL QMUI_hasAppliedInitialTemplate;
     [QMUIConfiguration performAction:^{
         _navBarTitleFont = navBarTitleFont;
         
-#ifdef IOS15_SDK_ALLOWED
-        if (@available(iOS 15.0, *)) {
-            NSMutableDictionary<NSAttributedStringKey, id> *titleTextAttributes = self.navigationBarAppearance.titleTextAttributes.mutableCopy;
-            titleTextAttributes[NSFontAttributeName] = navBarTitleFont;
-            self.navigationBarAppearance.titleTextAttributes = titleTextAttributes;
-            [self updateNavigationBarBarAppearance];
-        }
-#endif
+        NSMutableDictionary<NSAttributedStringKey, id> *titleTextAttributes = self.navigationBarAppearance.titleTextAttributes.mutableCopy;
+        titleTextAttributes[NSFontAttributeName] = navBarTitleFont;
+        self.navigationBarAppearance.titleTextAttributes = titleTextAttributes;
+        [self updateNavigationBarBarAppearance];
         
-        // iOS 15 虽然不通过旧 API 设置样式，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里不做 if iOS 15 的屏蔽。
+        // 虽然样式统一通过 UIBarAppearance 设置，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里依然要设置旧 API。
         [self updateNavigationBarTitleAttributesIfNeeded];
     } ifValueChanged:_navBarTitleFont newValue:navBarTitleFont];
 }
@@ -542,16 +556,12 @@ static BOOL QMUI_hasAppliedInitialTemplate;
     [QMUIConfiguration performAction:^{
         _navBarTitleColor = navBarTitleColor;
         
-#ifdef IOS15_SDK_ALLOWED
-        if (@available(iOS 15.0, *)) {
-            NSMutableDictionary<NSAttributedStringKey, id> *titleTextAttributes = self.navigationBarAppearance.titleTextAttributes.mutableCopy;
-            titleTextAttributes[NSForegroundColorAttributeName] = navBarTitleColor;
-            self.navigationBarAppearance.titleTextAttributes = titleTextAttributes;
-            [self updateNavigationBarBarAppearance];
-        }
-#endif
+        NSMutableDictionary<NSAttributedStringKey, id> *titleTextAttributes = self.navigationBarAppearance.titleTextAttributes.mutableCopy;
+        titleTextAttributes[NSForegroundColorAttributeName] = navBarTitleColor;
+        self.navigationBarAppearance.titleTextAttributes = titleTextAttributes;
+        [self updateNavigationBarBarAppearance];
         
-        // iOS 15 虽然不通过旧 API 设置样式，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里不做 if iOS 15 的屏蔽。
+        // 虽然样式统一通过 UIBarAppearance 设置，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里依然要设置旧 API。
         [self updateNavigationBarTitleAttributesIfNeeded];
     } ifValueChanged:_navBarTitleColor newValue:navBarTitleColor];
 }
@@ -570,35 +580,19 @@ static BOOL QMUI_hasAppliedInitialTemplate;
     if (QMUIHelper.canUpdateAppearance) {
         UINavigationBar.qmui_appearanceConfigured.titleTextAttributes = titleTextAttributes;
     }
-#ifdef IOS15_SDK_ALLOWED
-    if (@available(iOS 15.0, *)) {
-    } else {
-#endif
-        [self.appearanceUpdatingNavigationControllers enumerateObjectsUsingBlock:^(UINavigationController * _Nonnull navigationController,NSUInteger idx, BOOL * _Nonnull stop) {
-            if (![navigationController.topViewController respondsToSelector:@selector(qmui_titleViewTintColor)]) {
-                navigationController.navigationBar.titleTextAttributes = titleTextAttributes;
-            }
-        }];
-#ifdef IOS15_SDK_ALLOWED
-    }
-#endif
 }
 
 - (void)setNavBarLargeTitleFont:(UIFont *)navBarLargeTitleFont {
     [QMUIConfiguration performAction:^{
         _navBarLargeTitleFont = navBarLargeTitleFont;
         
-        // iOS 15 虽然不通过旧 API 设置样式，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里不做 if iOS 15 的屏蔽。
+        // 虽然样式统一通过 UIBarAppearance 设置，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里依然要设置旧 API。
         [self updateNavigationBarLargeTitleTextAttributesIfNeeded];
         
-#ifdef IOS15_SDK_ALLOWED
-        if (@available(iOS 15.0, *)) {
-            NSMutableDictionary<NSAttributedStringKey, id> *largeTitleTextAttributes = self.navigationBarAppearance.largeTitleTextAttributes.mutableCopy;
-            largeTitleTextAttributes[NSFontAttributeName] = navBarLargeTitleFont;
-            self.navigationBarAppearance.largeTitleTextAttributes = largeTitleTextAttributes;
-            [self updateNavigationBarBarAppearance];
-        }
-#endif
+        NSMutableDictionary<NSAttributedStringKey, id> *largeTitleTextAttributes = self.navigationBarAppearance.largeTitleTextAttributes.mutableCopy;
+        largeTitleTextAttributes[NSFontAttributeName] = navBarLargeTitleFont;
+        self.navigationBarAppearance.largeTitleTextAttributes = largeTitleTextAttributes;
+        [self updateNavigationBarBarAppearance];
     } ifValueChanged:_navBarLargeTitleFont newValue:navBarLargeTitleFont];
 }
 
@@ -606,17 +600,13 @@ static BOOL QMUI_hasAppliedInitialTemplate;
     [QMUIConfiguration performAction:^{
         _navBarLargeTitleColor = navBarLargeTitleColor;
         
-        // iOS 15 虽然不通过旧 API 设置样式，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里不做 if iOS 15 的屏蔽。
+        // 虽然样式统一通过 UIBarAppearance 设置，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里依然要设置旧 API。
         [self updateNavigationBarLargeTitleTextAttributesIfNeeded];
         
-#ifdef IOS15_SDK_ALLOWED
-        if (@available(iOS 15.0, *)) {
-            NSMutableDictionary<NSAttributedStringKey, id> *largeTitleTextAttributes = self.navigationBarAppearance.largeTitleTextAttributes.mutableCopy;
-            largeTitleTextAttributes[NSForegroundColorAttributeName] = navBarLargeTitleColor;
-            self.navigationBarAppearance.largeTitleTextAttributes = largeTitleTextAttributes;
-            [self updateNavigationBarBarAppearance];
-        }
-#endif
+        NSMutableDictionary<NSAttributedStringKey, id> *largeTitleTextAttributes = self.navigationBarAppearance.largeTitleTextAttributes.mutableCopy;
+        largeTitleTextAttributes[NSForegroundColorAttributeName] = navBarLargeTitleColor;
+        self.navigationBarAppearance.largeTitleTextAttributes = largeTitleTextAttributes;
+        [self updateNavigationBarBarAppearance];
     } ifValueChanged:_navBarLargeTitleColor newValue:navBarLargeTitleColor];
 }
 
@@ -631,17 +621,6 @@ static BOOL QMUI_hasAppliedInitialTemplate;
     if (QMUIHelper.canUpdateAppearance) {
         UINavigationBar.qmui_appearanceConfigured.largeTitleTextAttributes = largeTitleTextAttributes;
     }
-    
-#ifdef IOS15_SDK_ALLOWED
-    if (@available(iOS 15.0, *)) {
-    } else {
-#endif
-        [self.appearanceUpdatingNavigationControllers enumerateObjectsUsingBlock:^(UINavigationController * _Nonnull navigationController,NSUInteger idx, BOOL * _Nonnull stop) {
-            navigationController.navigationBar.largeTitleTextAttributes = largeTitleTextAttributes;
-        }];
-#ifdef IOS15_SDK_ALLOWED
-    }
-#endif
 }
 
 - (void)setSizeNavBarBackIndicatorImageAutomatically:(BOOL)sizeNavBarBackIndicatorImageAutomatically {
@@ -669,19 +648,15 @@ static BOOL QMUI_hasAppliedInitialTemplate;
             }
         }
     
-        // iOS 15 虽然不通过旧 API 设置样式，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里不做 if iOS 15 的屏蔽。
+        // 虽然样式统一通过 UIBarAppearance 设置，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里依然要设置旧 API。
         if (QMUIHelper.canUpdateAppearance) {
             UINavigationBar *navBarAppearance = UINavigationBar.qmui_appearanceConfigured;
             navBarAppearance.backIndicatorImage = _navBarBackIndicatorImage;
             navBarAppearance.backIndicatorTransitionMaskImage = _navBarBackIndicatorImage;
         }
         
-#ifdef IOS15_SDK_ALLOWED
-        if (@available(iOS 15.0, *)) {
-            [self.navigationBarAppearance setBackIndicatorImage:_navBarBackIndicatorImage transitionMaskImage:_navBarBackIndicatorImage];
-            [self updateNavigationBarBarAppearance];
-        }
-#endif
+        [self.navigationBarAppearance setBackIndicatorImage:_navBarBackIndicatorImage transitionMaskImage:_navBarBackIndicatorImage];
+        [self updateNavigationBarBarAppearance];
         
         [self.appearanceUpdatingNavigationControllers enumerateObjectsUsingBlock:^(UINavigationController * _Nonnull navigationController,NSUInteger idx, BOOL * _Nonnull stop) {
             navigationController.navigationBar.backIndicatorImage = _navBarBackIndicatorImage;
@@ -694,25 +669,28 @@ static BOOL QMUI_hasAppliedInitialTemplate;
     [QMUIConfiguration performAction:^{
         _navBarBackButtonTitlePositionAdjustment = navBarBackButtonTitlePositionAdjustment;
         
-        // iOS 15 虽然不通过旧 API 设置样式，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里不做 if iOS 15 的屏蔽。
+        // 虽然样式统一通过 UIBarAppearance 设置，但 QMUI 里会从 appearance 的旧 API 取值作为默认值，所以这里依然要设置旧 API。
         if (QMUIHelper.canUpdateAppearance) {
             UIBarButtonItem *backBarButtonItem = [UIBarButtonItem appearance];
             [backBarButtonItem setBackButtonTitlePositionAdjustment:_navBarBackButtonTitlePositionAdjustment forBarMetrics:UIBarMetricsDefault];
         }
         
-#ifdef IOS15_SDK_ALLOWED
-        if (@available(iOS 15.0, *)) {
-            self.navigationBarAppearance.backButtonAppearance.normal.titlePositionAdjustment = navBarBackButtonTitlePositionAdjustment;
-            [self updateNavigationBarBarAppearance];
-        } else {
-#endif
-            [self.appearanceUpdatingNavigationControllers enumerateObjectsUsingBlock:^(UINavigationController * _Nonnull navigationController, NSUInteger idx, BOOL * _Nonnull stop) {
-                [navigationController.navigationItem.backBarButtonItem setBackButtonTitlePositionAdjustment:_navBarBackButtonTitlePositionAdjustment forBarMetrics:UIBarMetricsDefault];
-            }];
-#ifdef IOS15_SDK_ALLOWED
-        }
-#endif
+        self.navigationBarAppearance.backButtonAppearance.normal.titlePositionAdjustment = navBarBackButtonTitlePositionAdjustment;
+        [self updateNavigationBarBarAppearance];
     } ifValueChanged:[NSValue valueWithUIOffset:_navBarBackButtonTitlePositionAdjustment] newValue:[NSValue valueWithUIOffset:navBarBackButtonTitlePositionAdjustment]];
+}
+
+- (void)setNavBarButtonSpacing:(CGFloat)navBarButtonSpacing {
+    if (navBarButtonSpacing == _navBarButtonSpacing) return;// 值没变就没必要遍历界面刷新
+    _navBarButtonSpacing = navBarButtonSpacing;
+    if (navBarButtonSpacing >= 0) {
+        // 该功能需要 hook 系统方法，所以只在业务真正设置了间距时才安装，避免不需要的项目也被 hook
+        [UINavigationBar qmui_applyBarButtonSpacingIfNeeded];
+    }
+    // 系统只在创建 buttonBar 时读取一次间距值，之后即便重设 items 也不会重新读取（实测），所以已存在的界面需要主动刷新
+    [self.appearanceUpdatingNavigationControllers enumerateObjectsUsingBlock:^(UINavigationController * _Nonnull navigationController, NSUInteger idx, BOOL * _Nonnull stop) {
+        [navigationController.navigationBar qmui_updateBarButtonSpacing];
+    }];
 }
 
 #pragma mark - ToolBar Setter
@@ -726,22 +704,18 @@ static BOOL QMUI_hasAppliedInitialTemplate;
 }
 
 - (void)updateToolBarBarAppearance {
-#ifdef IOS15_SDK_ALLOWED
-    if (@available(iOS 15.0, *)) {
-        if (QMUIHelper.canUpdateAppearance) {
-            UIToolbar.qmui_appearanceConfigured.standardAppearance = self.toolBarAppearance;
-            if (QMUICMIActivated && ToolBarUsesStandardAppearanceOnly) {
-                UIToolbar.qmui_appearanceConfigured.scrollEdgeAppearance = self.toolBarAppearance;
-            }
+    if (QMUIHelper.canUpdateAppearance) {
+        UIToolbar.qmui_appearanceConfigured.standardAppearance = self.toolBarAppearance;
+        if (QMUICMIActivated && ToolBarUsesStandardAppearanceOnly) {
+            UIToolbar.qmui_appearanceConfigured.scrollEdgeAppearance = self.toolBarAppearance;
         }
-        [self.appearanceUpdatingToolbarControllers enumerateObjectsUsingBlock:^(UINavigationController * _Nonnull navigationController, NSUInteger idx, BOOL * _Nonnull stop) {
-            navigationController.toolbar.standardAppearance = self.toolBarAppearance;
-            if (QMUICMIActivated && ToolBarUsesStandardAppearanceOnly) {
-                navigationController.toolbar.scrollEdgeAppearance = self.toolBarAppearance;
-            }
-        }];
     }
-#endif
+    [self.appearanceUpdatingToolbarControllers enumerateObjectsUsingBlock:^(UINavigationController * _Nonnull navigationController, NSUInteger idx, BOOL * _Nonnull stop) {
+        navigationController.toolbar.standardAppearance = self.toolBarAppearance;
+        if (QMUICMIActivated && ToolBarUsesStandardAppearanceOnly) {
+            navigationController.toolbar.scrollEdgeAppearance = self.toolBarAppearance;
+        }
+    }];
 }
 
 - (void)setToolBarTintColor:(UIColor *)toolBarTintColor {
@@ -759,18 +733,8 @@ static BOOL QMUI_hasAppliedInitialTemplate;
             UIToolbar.qmui_appearanceConfigured.barStyle = toolBarStyle;
         }
         
-#ifdef IOS15_SDK_ALLOWED
-        if (@available(iOS 15.0, *)) {
-            self.toolBarAppearance.backgroundEffect = [UIBlurEffect effectWithStyle:toolBarStyle == UIBarStyleDefault ? UIBlurEffectStyleSystemChromeMaterialLight : UIBlurEffectStyleSystemChromeMaterialDark];
-            [self updateToolBarBarAppearance];
-        } else {
-#endif
-            [self.appearanceUpdatingToolbarControllers enumerateObjectsUsingBlock:^(UINavigationController * _Nonnull navigationController, NSUInteger idx, BOOL * _Nonnull stop) {
-                navigationController.toolbar.barStyle = toolBarStyle;
-            }];
-#ifdef IOS15_SDK_ALLOWED
-        }
-#endif
+        self.toolBarAppearance.backgroundEffect = [UIBlurEffect effectWithStyle:toolBarStyle == UIBarStyleDefault ? UIBlurEffectStyleSystemChromeMaterialLight : UIBlurEffectStyleSystemChromeMaterialDark];
+        [self updateToolBarBarAppearance];
     } ifValueChanged:@(_toolBarStyle) newValue:@(toolBarStyle)];
 }
 
@@ -781,18 +745,8 @@ static BOOL QMUI_hasAppliedInitialTemplate;
             UIToolbar.qmui_appearanceConfigured.barTintColor = _toolBarBarTintColor;
         }
         
-#ifdef IOS15_SDK_ALLOWED
-        if (@available(iOS 15.0, *)) {
-            self.toolBarAppearance.backgroundColor = toolBarBarTintColor;
-            [self updateToolBarBarAppearance];
-        } else {
-#endif
-            [self.appearanceUpdatingToolbarControllers enumerateObjectsUsingBlock:^(UINavigationController * _Nonnull navigationController, NSUInteger idx, BOOL * _Nonnull stop) {
-                navigationController.toolbar.barTintColor = _toolBarBarTintColor;
-            }];
-#ifdef IOS15_SDK_ALLOWED
-        }
-#endif
+        self.toolBarAppearance.backgroundColor = toolBarBarTintColor;
+        [self updateToolBarBarAppearance];
     } ifValueChanged:_toolBarBarTintColor newValue:toolBarBarTintColor];
 }
 
@@ -803,18 +757,8 @@ static BOOL QMUI_hasAppliedInitialTemplate;
             [UIToolbar.qmui_appearanceConfigured setBackgroundImage:_toolBarBackgroundImage forToolbarPosition:UIBarPositionAny barMetrics:UIBarMetricsDefault];
         }
         
-#ifdef IOS15_SDK_ALLOWED
-        if (@available(iOS 15.0, *)) {
-            self.toolBarAppearance.backgroundImage = toolBarBackgroundImage;
-            [self updateToolBarBarAppearance];
-        } else {
-#endif
-            [self.appearanceUpdatingToolbarControllers enumerateObjectsUsingBlock:^(UINavigationController * _Nonnull navigationController, NSUInteger idx, BOOL * _Nonnull stop) {
-                [navigationController.toolbar setBackgroundImage:_toolBarBackgroundImage forToolbarPosition:UIBarPositionAny barMetrics:UIBarMetricsDefault];
-            }];
-#ifdef IOS15_SDK_ALLOWED
-        }
-#endif
+        self.toolBarAppearance.backgroundImage = toolBarBackgroundImage;
+        [self updateToolBarBarAppearance];
     } ifValueChanged:_toolBarBackgroundImage newValue:toolBarBackgroundImage];
 }
 
@@ -826,18 +770,8 @@ static BOOL QMUI_hasAppliedInitialTemplate;
             [UIToolbar.qmui_appearanceConfigured setShadowImage:shadowImage forToolbarPosition:UIBarPositionAny];
         }
         
-#ifdef IOS15_SDK_ALLOWED
-        if (@available(iOS 15.0, *)) {
-            self.toolBarAppearance.shadowColor = toolBarShadowImageColor;
-            [self updateToolBarBarAppearance];
-        } else {
-#endif
-            [self.appearanceUpdatingToolbarControllers enumerateObjectsUsingBlock:^(UINavigationController * _Nonnull navigationController, NSUInteger idx, BOOL * _Nonnull stop) {
-                [navigationController.toolbar setShadowImage:shadowImage forToolbarPosition:UIBarPositionAny];
-            }];
-#ifdef IOS15_SDK_ALLOWED
-        }
-#endif
+        self.toolBarAppearance.shadowColor = toolBarShadowImageColor;
+        [self updateToolBarBarAppearance];
     } ifValueChanged:_toolBarShadowImageColor newValue:toolBarShadowImageColor];
 }
 
@@ -854,23 +788,15 @@ static BOOL QMUI_hasAppliedInitialTemplate;
 - (void)updateTabBarAppearance {
     if (QMUIHelper.canUpdateAppearance) {
         UITabBar.qmui_appearanceConfigured.standardAppearance = self.tabBarAppearance;
-#ifdef IOS15_SDK_ALLOWED
-        if (@available(iOS 15.0, *)) {
-            if (QMUICMIActivated && TabBarUsesStandardAppearanceOnly) {
-                UITabBar.qmui_appearanceConfigured.scrollEdgeAppearance = self.tabBarAppearance;
-            }
+        if (QMUICMIActivated && TabBarUsesStandardAppearanceOnly) {
+            UITabBar.qmui_appearanceConfigured.scrollEdgeAppearance = self.tabBarAppearance;
         }
-#endif
     }
     [self.appearanceUpdatingTabBarControllers enumerateObjectsUsingBlock:^(UITabBarController * _Nonnull tabBarController, NSUInteger idx, BOOL * _Nonnull stop) {
         tabBarController.tabBar.standardAppearance = self.tabBarAppearance;
-#ifdef IOS15_SDK_ALLOWED
-        if (@available(iOS 15.0, *)) {
-            if (QMUICMIActivated && TabBarUsesStandardAppearanceOnly) {
-                tabBarController.tabBar.scrollEdgeAppearance = self.tabBarAppearance;
-            }
+        if (QMUICMIActivated && TabBarUsesStandardAppearanceOnly) {
+            tabBarController.tabBar.scrollEdgeAppearance = self.tabBarAppearance;
         }
-#endif
         [tabBarController.tabBar setNeedsLayout];// theme 不跟随系统的情况下切换 Light/Dark，tabBarAppearance.backgroundEffect 虽然值被更新了，但样式被刷新，这里手动触发一下
     }];
 }
@@ -980,6 +906,64 @@ static BOOL QMUI_hasAppliedInitialTemplate;
     [[QMUIHelper visibleViewController] setNeedsStatusBarAppearanceUpdate];
 }
 
+- (void)setShouldFixNavigationBarCollapsingToZeroHeightBug:(BOOL)shouldFixNavigationBarCollapsingToZeroHeightBug {
+    _shouldFixNavigationBarCollapsingToZeroHeightBug = shouldFixNavigationBarCollapsingToZeroHeightBug;
+    if (shouldFixNavigationBarCollapsingToZeroHeightBug) {
+        // 该修复需要 hook 系统方法，所以只在开关打开时才安装，避免不需要的项目也被 hook
+        [UINavigationItem qmui_fixCollapsingToZeroHeightBugIfNeeded];
+    }
+}
+
+- (void)setShouldFixNavigationBarCoveringViewBug:(BOOL)shouldFixNavigationBarCoveringViewBug {
+    _shouldFixNavigationBarCoveringViewBug = shouldFixNavigationBarCoveringViewBug;
+    if (shouldFixNavigationBarCoveringViewBug) {
+        // 该修复需要 hook 系统方法，所以只在开关打开时才安装，避免不需要的项目也被 hook
+        [UINavigationController qmui_fixNavigationBarCoveringViewBugIfNeeded];
+    }
+}
+
+- (void)setShouldFixNavigationBarTitleViewDetachedBug:(BOOL)shouldFixNavigationBarTitleViewDetachedBug {
+    _shouldFixNavigationBarTitleViewDetachedBug = shouldFixNavigationBarTitleViewDetachedBug;
+    if (shouldFixNavigationBarTitleViewDetachedBug) {
+        // 该修复需要 hook 系统方法，所以只在开关打开时才安装，避免不需要的项目也被 hook
+        [UINavigationBar qmui_fixTitleViewDetachedBugIfNeeded];
+    }
+}
+
+- (void)setShouldDisableNavigationBarBackButtonMenu:(BOOL)shouldDisableNavigationBarBackButtonMenu {
+    _shouldDisableNavigationBarBackButtonMenu = shouldDisableNavigationBarBackButtonMenu;
+    // 长按返回按钮的菜单由 UIKit 偏好 NavigationBarBackButtonShowsContextMenu（com.apple.UIKit 域）控制（iOS 27.2 逆向 + 实测确认）。
+    // UIKit 在第一次生成返回按钮菜单时用 dispatch_once 读取一次并缓存，所以必须在首个返回按钮出现前设置，之后再改都不生效。
+    // 这里用 registerDefaults 写入进程内共享的 registration domain，UIKit 的 suite 也能读到，且不会持久化到磁盘。
+    static BOOL hasRegistered = NO;
+    NSString *key = [NSString qmui_stringByConcat:@"NavigationBar", @"BackButton", @"ShowsContextMenu", nil];
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    if (shouldDisableNavigationBarBackButtonMenu) {
+        [defaults registerDefaults:@{key: @NO}];
+        hasRegistered = YES;
+    } else if (hasRegistered) {
+        // 撤销之前注册的值，让 UIKit 回到系统默认行为，而不是写入 YES（写 YES 可能改变低版本 SDK 编译的 App 的默认行为）
+        NSMutableDictionary<NSString *, id> *registration = [[defaults volatileDomainForName:NSRegistrationDomain] mutableCopy];
+        [registration removeObjectForKey:key];
+        [defaults setVolatileDomain:registration forName:NSRegistrationDomain];
+        hasRegistered = NO;
+    }
+}
+
+- (void)setShouldHideScrollEdgeEffect:(BOOL)shouldHideScrollEdgeEffect {
+    _shouldHideScrollEdgeEffect = shouldHideScrollEdgeEffect;
+#ifdef IOS26_SDK_ALLOWED
+    // scroll edge effect 是 iOS 26 才引入的，低于该版本不存在可隐藏的东西，所以把版本判断放在最前面，
+    // 保证低版本系统下连 hook 都不会被安装
+    if (@available(iOS 26.0, *)) {
+        if (shouldHideScrollEdgeEffect) {
+            // 需要 hook 系统方法，所以只在开关打开时才安装，避免不需要的项目也被 hook
+            [UIScrollView qmui_hideScrollEdgeEffectIfNeeded];
+        }
+    }
+#endif
+}
+
 #pragma mark - Appearance Updating Views
 
 // 解决某些场景下更新配置表无法覆盖样式的问题 https://github.com/Tencent/QMUI_iOS/issues/700
@@ -1029,7 +1013,7 @@ static BOOL QMUI_hasAppliedInitialTemplate;
 - (NSArray <UIViewController *>*)appearanceUpdatingViewControllersOfClasses:(NSArray<Class<UIAppearanceContainer>> *)classes {
     if (!classes.count) return nil;
     NSMutableArray *viewControllers = [NSMutableArray array];
-    [UIApplication.sharedApplication.windows enumerateObjectsUsingBlock:^(__kindof UIWindow * _Nonnull window, NSUInteger idx, BOOL * _Nonnull stop) {
+    [QMUIHelper.qmui_allWindows enumerateObjectsUsingBlock:^(__kindof UIWindow * _Nonnull window, NSUInteger idx, BOOL * _Nonnull stop) {
         if (window.rootViewController) {
             [viewControllers addObjectsFromArray:[window.rootViewController qmui_existingViewControllersOfClasses:classes]];
         }

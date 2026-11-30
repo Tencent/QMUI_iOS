@@ -109,7 +109,7 @@ QMUISynthesizeNSIntegerProperty(lastOrientationChangedByHelper, setLastOrientati
 }
 
 + (CGAffineTransform)transformForCurrentInterfaceOrientation {
-    return [QMUIHelper transformWithInterfaceOrientation:UIApplication.sharedApplication.statusBarOrientation];
+    return [QMUIHelper transformWithInterfaceOrientation:QMUIHelper.qmui_interfaceOrientation];
 }
 
 + (CGAffineTransform)transformWithInterfaceOrientation:(UIInterfaceOrientation)orientation {
@@ -151,7 +151,7 @@ QMUISynthesizeNSIntegerProperty(lastOrientationChangedByHelper, setLastOrientati
                 }
                 
                 
-                UIInterfaceOrientation statusBarOrientation = UIApplication.sharedApplication.statusBarOrientation;
+                UIInterfaceOrientation statusBarOrientation = selfObject.viewIfLoaded.window.windowScene.interfaceOrientation ?: QMUIHelper.qmui_interfaceOrientation;
                 UIDeviceOrientation lastOrientationChangedByHelper = [QMUIHelper sharedInstance].lastOrientationChangedByHelper;
                 BOOL shouldConsiderLastChanged = lastOrientationChangedByHelper != UIDeviceOrientationUnknown;
                 UIDeviceOrientation deviceOrientation = [UIDevice currentDevice].orientation;

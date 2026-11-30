@@ -38,6 +38,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nullable, nonatomic, strong) NSShadow *qmui_thumbShadow UI_APPEARANCE_SELECTOR;
 
 /// 用于实现只有若干个离散数值的 slider 交互，该属性可控制圆点停靠的位置数量，默认为0，当设置为大于等于2的值时才启用该交互模式。
+/// 从 iOS 26 开始，系统通过 UISlider.trackConfiguration 支持同样的交互方式，但细节上与 QMUI 有若干不同，例如系统支持非均分的离散值、支持配置文本+图片，而 QMUI 支持点击直接跳到指定 step，且通过 qmui_stepControlConfiguration 可自定义任意的 step 样式。请按需选择。
 @property(nonatomic, assign) NSUInteger qmui_numberOfSteps;
 
 /// 当使用了 step 功能时，可通过这个属性设置当前在第几档，或者获取当前的值。

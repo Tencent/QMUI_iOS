@@ -78,6 +78,7 @@
                 if (animator.statusbarStyleBlock) {
                     UIStatusBarStyle style = animator.statusbarStyleBlock(animator, progress);
                     // 需在项目的 Info.plist 文件内设置字段 “View controller-based status bar appearance” 的值为 NO 才能生效，如果不设置，或者值为 YES，则请自行通过系统提供的 - preferredStatusBarStyle 方法来实现，statusbarStyleBlock 无效
+                    // 该场景下系统没有替代接口，所以有意保留已废弃的 -[UIApplication setStatusBarStyle:]
                     BeginIgnoreDeprecatedWarning
                     if (style >= UIStatusBarStyleLightContent) {
                         [UIApplication.sharedApplication setStatusBarStyle:UIStatusBarStyleLightContent];
@@ -102,6 +103,7 @@
     if (contentOffsetY > offsetYToStartAnimation + self.distanceToStopAnimation) {
         return 1;
     }
+    if (self.distanceToStopAnimation <= 0) return 0;
     return (contentOffsetY - offsetYToStartAnimation) / self.distanceToStopAnimation;
 }
 

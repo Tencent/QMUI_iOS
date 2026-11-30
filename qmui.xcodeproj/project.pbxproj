@@ -72,18 +72,21 @@
 		CD6631DC1FD929F4004DF7E8 /* QMUITableViewHeaderFooterView.m in Sources */ = {isa = PBXBuildFile; fileRef = CD6631DA1FD929F4004DF7E8 /* QMUITableViewHeaderFooterView.m */; };
 		CD669A0D25F79DA40036D6B2 /* UICollectionViewCell+QMUI.h in Headers */ = {isa = PBXBuildFile; fileRef = CD669A0B25F79DA40036D6B2 /* UICollectionViewCell+QMUI.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		CD669A0E25F79DA40036D6B2 /* UICollectionViewCell+QMUI.m in Sources */ = {isa = PBXBuildFile; fileRef = CD669A0C25F79DA40036D6B2 /* UICollectionViewCell+QMUI.m */; };
+		CD6B5C432F7D244800B06E2D /* QMUILayouterBuilder.h in Headers */ = {isa = PBXBuildFile; fileRef = CD6B5C3A2F7D244800B06E2D /* QMUILayouterBuilder.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		CD6B5C442F7D244800B06E2D /* QMUILayouterItem.h in Headers */ = {isa = PBXBuildFile; fileRef = CD6B5C3C2F7D244800B06E2D /* QMUILayouterItem.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		CD6B5C452F7D244800B06E2D /* QMUILayouterLinearHorizontal.h in Headers */ = {isa = PBXBuildFile; fileRef = CD6B5C3E2F7D244800B06E2D /* QMUILayouterLinearHorizontal.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		CD6B5C462F7D244800B06E2D /* QMUILayouterLinearVertical.h in Headers */ = {isa = PBXBuildFile; fileRef = CD6B5C402F7D244800B06E2D /* QMUILayouterLinearVertical.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		CD6B5C472F7D244800B06E2D /* QMUILayouter.h in Headers */ = {isa = PBXBuildFile; fileRef = CD6B5C392F7D244800B06E2D /* QMUILayouter.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		CD6B5C482F7D244800B06E2D /* QMUILayouterBuilder.m in Sources */ = {isa = PBXBuildFile; fileRef = CD6B5C3B2F7D244800B06E2D /* QMUILayouterBuilder.m */; };
+		CD6B5C492F7D244800B06E2D /* QMUILayouterItem.m in Sources */ = {isa = PBXBuildFile; fileRef = CD6B5C3D2F7D244800B06E2D /* QMUILayouterItem.m */; };
+		CD6B5C4A2F7D244800B06E2D /* QMUILayouterLinearVertical.m in Sources */ = {isa = PBXBuildFile; fileRef = CD6B5C412F7D244800B06E2D /* QMUILayouterLinearVertical.m */; };
+		CD6B5C4B2F7D244800B06E2D /* QMUILayouterLinearHorizontal.m in Sources */ = {isa = PBXBuildFile; fileRef = CD6B5C3F2F7D244800B06E2D /* QMUILayouterLinearHorizontal.m */; };
 		CD6BE14E2058C64E00BE093E /* QMUICellHeightKeyCache.h in Headers */ = {isa = PBXBuildFile; fileRef = CD6BE14C2058C64E00BE093E /* QMUICellHeightKeyCache.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		CD6BE14F2058C64E00BE093E /* QMUICellHeightKeyCache.m in Sources */ = {isa = PBXBuildFile; fileRef = CD6BE14D2058C64E00BE093E /* QMUICellHeightKeyCache.m */; };
 		CD6BE1562058C73600BE093E /* UITableView+QMUICellHeightKeyCache.h in Headers */ = {isa = PBXBuildFile; fileRef = CD6BE1542058C73600BE093E /* UITableView+QMUICellHeightKeyCache.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		CD6BE1572058C73600BE093E /* UITableView+QMUICellHeightKeyCache.m in Sources */ = {isa = PBXBuildFile; fileRef = CD6BE1552058C73600BE093E /* UITableView+QMUICellHeightKeyCache.m */; };
 		CD70C43A276340B300D212F5 /* UISlider+QMUI.h in Headers */ = {isa = PBXBuildFile; fileRef = CD70C438276340B300D212F5 /* UISlider+QMUI.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		CD70C43B276340B300D212F5 /* UISlider+QMUI.m in Sources */ = {isa = PBXBuildFile; fileRef = CD70C439276340B300D212F5 /* UISlider+QMUI.m */; };
-		CD72E7C12B440DF000AC528A /* QMUILayouterItem.h in Headers */ = {isa = PBXBuildFile; fileRef = CD72E7BF2B440DF000AC528A /* QMUILayouterItem.h */; settings = {ATTRIBUTES = (Public, ); }; };
-		CD72E7C22B440DF000AC528A /* QMUILayouterItem.m in Sources */ = {isa = PBXBuildFile; fileRef = CD72E7C02B440DF000AC528A /* QMUILayouterItem.m */; };
-		CD72E7C72B44AF2F00AC528A /* QMUILayouterLinearHorizontal.h in Headers */ = {isa = PBXBuildFile; fileRef = CD72E7C52B44AF2F00AC528A /* QMUILayouterLinearHorizontal.h */; settings = {ATTRIBUTES = (Public, ); }; };
-		CD72E7C82B44AF2F00AC528A /* QMUILayouterLinearHorizontal.m in Sources */ = {isa = PBXBuildFile; fileRef = CD72E7C62B44AF2F00AC528A /* QMUILayouterLinearHorizontal.m */; };
-		CD72E7CB2B44AF8800AC528A /* QMUILayouterLinearVertical.h in Headers */ = {isa = PBXBuildFile; fileRef = CD72E7C92B44AF8800AC528A /* QMUILayouterLinearVertical.h */; settings = {ATTRIBUTES = (Public, ); }; };
-		CD72E7CC2B44AF8800AC528A /* QMUILayouterLinearVertical.m in Sources */ = {isa = PBXBuildFile; fileRef = CD72E7CA2B44AF8800AC528A /* QMUILayouterLinearVertical.m */; };
 		CD745E2C21CA5B8F006EC132 /* QMUIImagePreviewView.h in Headers */ = {isa = PBXBuildFile; fileRef = CD745E2821CA5B8E006EC132 /* QMUIImagePreviewView.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		CD745E2D21CA5B8F006EC132 /* QMUIImagePreviewViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = CD745E2921CA5B8E006EC132 /* QMUIImagePreviewViewController.m */; };
 		CD745E2E21CA5B8F006EC132 /* QMUIImagePreviewViewController.h in Headers */ = {isa = PBXBuildFile; fileRef = CD745E2A21CA5B8E006EC132 /* QMUIImagePreviewViewController.h */; settings = {ATTRIBUTES = (Public, ); }; };
@@ -295,6 +298,8 @@
 		CDD759A922BBE68900BC8F36 /* CAAnimation+QMUI.h in Headers */ = {isa = PBXBuildFile; fileRef = CDD759A722BBE68600BC8F36 /* CAAnimation+QMUI.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		CDD7C0D4212300A000D6FA1E /* QMUIRuntime.h in Headers */ = {isa = PBXBuildFile; fileRef = CDD7C0D3212300A000D6FA1E /* QMUIRuntime.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		CDD7C2C0212C528500D6FA1E /* QMUIPopupMenuView.m in Sources */ = {isa = PBXBuildFile; fileRef = CDD7C2BE212C528400D6FA1E /* QMUIPopupMenuView.m */; };
+		CDF1A0032EDB001100A00001 /* QMUIPopupMenuGlassPresenter.h in Headers */ = {isa = PBXBuildFile; fileRef = CDF1A0012EDB001100A00001 /* QMUIPopupMenuGlassPresenter.h */; };
+		CDF1A0042EDB001100A00001 /* QMUIPopupMenuGlassPresenter.m in Sources */ = {isa = PBXBuildFile; fileRef = CDF1A0022EDB001100A00001 /* QMUIPopupMenuGlassPresenter.m */; };
 		CDD7C2C1212C528500D6FA1E /* QMUIPopupMenuView.h in Headers */ = {isa = PBXBuildFile; fileRef = CDD7C2BF212C528400D6FA1E /* QMUIPopupMenuView.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		CDE418FB20761A0F002ED021 /* UIBarItem+QMUI.h in Headers */ = {isa = PBXBuildFile; fileRef = CDE418F920761A0F002ED021 /* UIBarItem+QMUI.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		CDE418FC20761A0F002ED021 /* UIBarItem+QMUI.m in Sources */ = {isa = PBXBuildFile; fileRef = CDE418FA20761A0F002ED021 /* UIBarItem+QMUI.m */; };
@@ -306,7 +311,6 @@
 		CDEA6D0A1F4B07E700F627AF /* UIGestureRecognizer+QMUI.m in Sources */ = {isa = PBXBuildFile; fileRef = CDEA6D071F4B07E700F627AF /* UIGestureRecognizer+QMUI.m */; };
 		CDF2D69C207F7E3F009E04DD /* NSPointerArray+QMUI.h in Headers */ = {isa = PBXBuildFile; fileRef = CDF2D69A207F7E3F009E04DD /* NSPointerArray+QMUI.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		CDF2D69D207F7E3F009E04DD /* NSPointerArray+QMUI.m in Sources */ = {isa = PBXBuildFile; fileRef = CDF2D69B207F7E3F009E04DD /* NSPointerArray+QMUI.m */; };
-		CDFCDDA02B43FF07005E1219 /* QMUILayouter.h in Headers */ = {isa = PBXBuildFile; fileRef = CDFCDD9E2B43FF07005E1219 /* QMUILayouter.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		CDFE9575293FB1DE007AE1AA /* QMUIKit.podspec in Resources */ = {isa = PBXBuildFile; fileRef = CDFE9574293FB1DE007AE1AA /* QMUIKit.podspec */; };
 		CDFF5FB62369926300B63B92 /* Photos.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CDFF5FB52369926300B63B92 /* Photos.framework */; settings = {ATTRIBUTES = (Weak, ); }; };
 		D00881762677B5870061CABF /* UIButtonTests.m in Sources */ = {isa = PBXBuildFile; fileRef = D00881752677B5870061CABF /* UIButtonTests.m */; };
@@ -441,18 +445,21 @@
 		CD6631DA1FD929F4004DF7E8 /* QMUITableViewHeaderFooterView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = QMUITableViewHeaderFooterView.m; sourceTree = "<group>"; };
 		CD669A0B25F79DA40036D6B2 /* UICollectionViewCell+QMUI.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "UICollectionViewCell+QMUI.h"; sourceTree = "<group>"; };
 		CD669A0C25F79DA40036D6B2 /* UICollectionViewCell+QMUI.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "UICollectionViewCell+QMUI.m"; sourceTree = "<group>"; };
+		CD6B5C392F7D244800B06E2D /* QMUILayouter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = QMUILayouter.h; sourceTree = "<group>"; };
+		CD6B5C3A2F7D244800B06E2D /* QMUILayouterBuilder.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = QMUILayouterBuilder.h; sourceTree = "<group>"; };
+		CD6B5C3B2F7D244800B06E2D /* QMUILayouterBuilder.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = QMUILayouterBuilder.m; sourceTree = "<group>"; };
+		CD6B5C3C2F7D244800B06E2D /* QMUILayouterItem.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = QMUILayouterItem.h; sourceTree = "<group>"; };
+		CD6B5C3D2F7D244800B06E2D /* QMUILayouterItem.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = QMUILayouterItem.m; sourceTree = "<group>"; };
+		CD6B5C3E2F7D244800B06E2D /* QMUILayouterLinearHorizontal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = QMUILayouterLinearHorizontal.h; sourceTree = "<group>"; };
+		CD6B5C3F2F7D244800B06E2D /* QMUILayouterLinearHorizontal.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = QMUILayouterLinearHorizontal.m; sourceTree = "<group>"; };
+		CD6B5C402F7D244800B06E2D /* QMUILayouterLinearVertical.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = QMUILayouterLinearVertical.h; sourceTree = "<group>"; };
+		CD6B5C412F7D244800B06E2D /* QMUILayouterLinearVertical.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = QMUILayouterLinearVertical.m; sourceTree = "<group>"; };
 		CD6BE14C2058C64E00BE093E /* QMUICellHeightKeyCache.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = QMUICellHeightKeyCache.h; sourceTree = "<group>"; };
 		CD6BE14D2058C64E00BE093E /* QMUICellHeightKeyCache.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = QMUICellHeightKeyCache.m; sourceTree = "<group>"; };
 		CD6BE1542058C73600BE093E /* UITableView+QMUICellHeightKeyCache.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "UITableView+QMUICellHeightKeyCache.h"; sourceTree = "<group>"; };
 		CD6BE1552058C73600BE093E /* UITableView+QMUICellHeightKeyCache.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "UITableView+QMUICellHeightKeyCache.m"; sourceTree = "<group>"; };
 		CD70C438276340B300D212F5 /* UISlider+QMUI.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "UISlider+QMUI.h"; sourceTree = "<group>"; };
 		CD70C439276340B300D212F5 /* UISlider+QMUI.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "UISlider+QMUI.m"; sourceTree = "<group>"; };
-		CD72E7BF2B440DF000AC528A /* QMUILayouterItem.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = QMUILayouterItem.h; sourceTree = "<group>"; };
-		CD72E7C02B440DF000AC528A /* QMUILayouterItem.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = QMUILayouterItem.m; sourceTree = "<group>"; };
-		CD72E7C52B44AF2F00AC528A /* QMUILayouterLinearHorizontal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = QMUILayouterLinearHorizontal.h; sourceTree = "<group>"; };
-		CD72E7C62B44AF2F00AC528A /* QMUILayouterLinearHorizontal.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = QMUILayouterLinearHorizontal.m; sourceTree = "<group>"; };
-		CD72E7C92B44AF8800AC528A /* QMUILayouterLinearVertical.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = QMUILayouterLinearVertical.h; sourceTree = "<group>"; };
-		CD72E7CA2B44AF8800AC528A /* QMUILayouterLinearVertical.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = QMUILayouterLinearVertical.m; sourceTree = "<group>"; };
 		CD745E2821CA5B8E006EC132 /* QMUIImagePreviewView.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = QMUIImagePreviewView.h; sourceTree = "<group>"; };
 		CD745E2921CA5B8E006EC132 /* QMUIImagePreviewViewController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = QMUIImagePreviewViewController.m; sourceTree = "<group>"; };
 		CD745E2A21CA5B8E006EC132 /* QMUIImagePreviewViewController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = QMUIImagePreviewViewController.h; sourceTree = "<group>"; };
@@ -666,6 +673,8 @@
 		CDD7C0D3212300A000D6FA1E /* QMUIRuntime.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = QMUIRuntime.h; sourceTree = "<group>"; };
 		CDD7C2BE212C528400D6FA1E /* QMUIPopupMenuView.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = QMUIPopupMenuView.m; sourceTree = "<group>"; };
 		CDD7C2BF212C528400D6FA1E /* QMUIPopupMenuView.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = QMUIPopupMenuView.h; sourceTree = "<group>"; };
+		CDF1A0012EDB001100A00001 /* QMUIPopupMenuGlassPresenter.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = QMUIPopupMenuGlassPresenter.h; sourceTree = "<group>"; };
+		CDF1A0022EDB001100A00001 /* QMUIPopupMenuGlassPresenter.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = QMUIPopupMenuGlassPresenter.m; sourceTree = "<group>"; };
 		CDE418F920761A0F002ED021 /* UIBarItem+QMUI.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "UIBarItem+QMUI.h"; sourceTree = "<group>"; };
 		CDE418FA20761A0F002ED021 /* UIBarItem+QMUI.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "UIBarItem+QMUI.m"; sourceTree = "<group>"; };
 		CDE77511274E93CE0066A767 /* UIToolbar+QMUI.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "UIToolbar+QMUI.h"; sourceTree = "<group>"; };
@@ -676,7 +685,6 @@
 		CDEA6D071F4B07E700F627AF /* UIGestureRecognizer+QMUI.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "UIGestureRecognizer+QMUI.m"; sourceTree = "<group>"; };
 		CDF2D69A207F7E3F009E04DD /* NSPointerArray+QMUI.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "NSPointerArray+QMUI.h"; sourceTree = "<group>"; };
 		CDF2D69B207F7E3F009E04DD /* NSPointerArray+QMUI.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "NSPointerArray+QMUI.m"; sourceTree = "<group>"; };
-		CDFCDD9E2B43FF07005E1219 /* QMUILayouter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = QMUILayouter.h; sourceTree = "<group>"; };
 		CDFE9574293FB1DE007AE1AA /* QMUIKit.podspec */ = {isa = PBXFileReference; lastKnownFileType = text; path = QMUIKit.podspec; sourceTree = SOURCE_ROOT; };
 		CDFF5FB52369926300B63B92 /* Photos.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Photos.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX10.15.sdk/System/Library/Frameworks/Photos.framework; sourceTree = DEVELOPER_DIR; };
 		D00881752677B5870061CABF /* UIButtonTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = UIButtonTests.m; sourceTree = "<group>"; };
@@ -864,6 +872,22 @@
 				CD513E2C283527CE004A549D /* UITabBar+QMUIBarProtocol.m */,
 			);
 			path = QMUIBarProtocol;
+			sourceTree = "<group>";
+		};
+		CD6B5C422F7D244800B06E2D /* QMUILayouter */ = {
+			isa = PBXGroup;
+			children = (
+				CD6B5C392F7D244800B06E2D /* QMUILayouter.h */,
+				CD6B5C3A2F7D244800B06E2D /* QMUILayouterBuilder.h */,
+				CD6B5C3B2F7D244800B06E2D /* QMUILayouterBuilder.m */,
+				CD6B5C3C2F7D244800B06E2D /* QMUILayouterItem.h */,
+				CD6B5C3D2F7D244800B06E2D /* QMUILayouterItem.m */,
+				CD6B5C3E2F7D244800B06E2D /* QMUILayouterLinearHorizontal.h */,
+				CD6B5C3F2F7D244800B06E2D /* QMUILayouterLinearHorizontal.m */,
+				CD6B5C402F7D244800B06E2D /* QMUILayouterLinearVertical.h */,
+				CD6B5C412F7D244800B06E2D /* QMUILayouterLinearVertical.m */,
+			);
+			path = QMUILayouter;
 			sourceTree = "<group>";
 		};
 		CD6BE1472058C61000BE093E /* QMUICellHeightKeyCache */ = {
@@ -1133,7 +1157,7 @@
 				CDC86F6E1F68D5F9000E8829 /* QMUIKeyboardManager.m */,
 				CDC86F6F1F68D5F9000E8829 /* QMUILabel.h */,
 				CDC86F701F68D5F9000E8829 /* QMUILabel.m */,
-				CDFCDD9D2B43FE41005E1219 /* QMUILayouter */,
+				CD6B5C422F7D244800B06E2D /* QMUILayouter */,
 				CD046C3E2018665F00092035 /* QMUILog */,
 				CD9D6E6C210C8DEC0004E222 /* QMUILogger+QMUIConfigurationTemplate.h */,
 				CD9D6E6D210C8DEC0004E222 /* QMUILogger+QMUIConfigurationTemplate.m */,
@@ -1313,22 +1337,10 @@
 				CD40021D2C1F6E1C003D2127 /* QMUIPopupMenuItemViewProtocol.h */,
 				CD40021F2C1F81CE003D2127 /* QMUIPopupMenuItemView.h */,
 				CD4002202C1F81CE003D2127 /* QMUIPopupMenuItemView.m */,
+				CDF1A0012EDB001100A00001 /* QMUIPopupMenuGlassPresenter.h */,
+				CDF1A0022EDB001100A00001 /* QMUIPopupMenuGlassPresenter.m */,
 			);
 			path = QMUIPopupMenuView;
-			sourceTree = "<group>";
-		};
-		CDFCDD9D2B43FE41005E1219 /* QMUILayouter */ = {
-			isa = PBXGroup;
-			children = (
-				CDFCDD9E2B43FF07005E1219 /* QMUILayouter.h */,
-				CD72E7BF2B440DF000AC528A /* QMUILayouterItem.h */,
-				CD72E7C02B440DF000AC528A /* QMUILayouterItem.m */,
-				CD72E7C52B44AF2F00AC528A /* QMUILayouterLinearHorizontal.h */,
-				CD72E7C62B44AF2F00AC528A /* QMUILayouterLinearHorizontal.m */,
-				CD72E7C92B44AF8800AC528A /* QMUILayouterLinearVertical.h */,
-				CD72E7CA2B44AF8800AC528A /* QMUILayouterLinearVertical.m */,
-			);
-			path = QMUILayouter;
 			sourceTree = "<group>";
 		};
 		D021DE34205E801100FFA408 /* QMUICellSizeKeyCache */ = {
@@ -1383,6 +1395,11 @@
 			isa = PBXHeadersBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CD6B5C432F7D244800B06E2D /* QMUILayouterBuilder.h in Headers */,
+				CD6B5C442F7D244800B06E2D /* QMUILayouterItem.h in Headers */,
+				CD6B5C452F7D244800B06E2D /* QMUILayouterLinearHorizontal.h in Headers */,
+				CD6B5C462F7D244800B06E2D /* QMUILayouterLinearVertical.h in Headers */,
+				CD6B5C472F7D244800B06E2D /* QMUILayouter.h in Headers */,
 				CD60DB512C5BC5D1005109B3 /* QMUICheckbox.h in Headers */,
 				CD40021E2C1F6E1C003D2127 /* QMUIPopupMenuItemViewProtocol.h in Headers */,
 				CD4002222C1F81CE003D2127 /* QMUIPopupMenuItemView.h in Headers */,
@@ -1440,6 +1457,7 @@
 				CD0A1BAA273512D5002A1A54 /* QMUIStringPrivate.h in Headers */,
 				CDA4083E214F7E2500740888 /* NSCharacterSet+QMUI.h in Headers */,
 				CDD7C2C1212C528500D6FA1E /* QMUIPopupMenuView.h in Headers */,
+				CDF1A0032EDB001100A00001 /* QMUIPopupMenuGlassPresenter.h in Headers */,
 				CDD7C0D4212300A000D6FA1E /* QMUIRuntime.h in Headers */,
 				CD9D6E6E210C8DEC0004E222 /* QMUILogger+QMUIConfigurationTemplate.h in Headers */,
 				CD18CDFE20EE167200EED53C /* UITableViewCell+QMUI.h in Headers */,
@@ -1480,10 +1498,6 @@
 				CDC86FC21F68D617000E8829 /* QMUIImagePickerHelper.h in Headers */,
 				CDCD27072B8E0C2700D3500A /* QMUISheetPresentationNavigationBar.h in Headers */,
 				CDCD27042B8E0B6200D3500A /* QMUISheetPresentationSupports.h in Headers */,
-				CD72E7C72B44AF2F00AC528A /* QMUILayouterLinearHorizontal.h in Headers */,
-				CD72E7CB2B44AF8800AC528A /* QMUILayouterLinearVertical.h in Headers */,
-				CD72E7C12B440DF000AC528A /* QMUILayouterItem.h in Headers */,
-				CDFCDDA02B43FF07005E1219 /* QMUILayouter.h in Headers */,
 				CD2B19712A715D6200E8ED18 /* QMUIBadgeLabel.h in Headers */,
 				CDC86FC31F68D617000E8829 /* QMUIImagePickerPreviewViewController.h in Headers */,
 				CDC86FC41F68D617000E8829 /* QMUIImagePickerViewController.h in Headers */,
@@ -1707,13 +1721,13 @@
 				CDB8CB601DCC870700769DF0 /* NSParagraphStyle+QMUI.m in Sources */,
 				CDB8CBB81DCC870800769DF0 /* UIImage+QMUI.m in Sources */,
 				CD81252B2A69CB5900132EC7 /* NSDictionary+QMUI.m in Sources */,
-				CD72E7C82B44AF2F00AC528A /* QMUILayouterLinearHorizontal.m in Sources */,
 				CDB8CB581DCC870700769DF0 /* NSAttributedString+QMUI.m in Sources */,
 				CDB8CB5C1DCC870700769DF0 /* NSObject+QMUI.m in Sources */,
 				CDB8CBA41DCC870700769DF0 /* UIButton+QMUI.m in Sources */,
 				CDB8CBD81DCC870800769DF0 /* UITableView+QMUI.m in Sources */,
 				CD82C0B0206A2C3D0046EED2 /* QMUIMultipleDelegates.m in Sources */,
 				CDD7C2C0212C528500D6FA1E /* QMUIPopupMenuView.m in Sources */,
+				CDF1A0042EDB001100A00001 /* QMUIPopupMenuGlassPresenter.m in Sources */,
 				CD18CDFF20EE167200EED53C /* UITableViewCell+QMUI.m in Sources */,
 				CDB8CBE41DCC870800769DF0 /* UIWindow+QMUI.m in Sources */,
 				CD43CB18207B98A10090346B /* QMUIButton.m in Sources */,
@@ -1732,6 +1746,10 @@
 				CDEA6D0A1F4B07E700F627AF /* UIGestureRecognizer+QMUI.m in Sources */,
 				CDB8CBB41DCC870800769DF0 /* UIFont+QMUI.m in Sources */,
 				CDB8CBD01DCC870800769DF0 /* UISearchBar+QMUI.m in Sources */,
+				CD6B5C482F7D244800B06E2D /* QMUILayouterBuilder.m in Sources */,
+				CD6B5C492F7D244800B06E2D /* QMUILayouterItem.m in Sources */,
+				CD6B5C4A2F7D244800B06E2D /* QMUILayouterLinearVertical.m in Sources */,
+				CD6B5C4B2F7D244800B06E2D /* QMUILayouterLinearHorizontal.m in Sources */,
 				CD4002212C1F81CE003D2127 /* QMUIPopupMenuItemView.m in Sources */,
 				CD84F31F1E52DBEA00546111 /* UITabBar+QMUI.m in Sources */,
 				FE1FBCB11E8BA79000C6C01A /* UITextView+QMUI.m in Sources */,
@@ -1744,7 +1762,6 @@
 				CDB8CBA01DCC870700769DF0 /* UIBezierPath+QMUI.m in Sources */,
 				CD60DB522C5BC5D1005109B3 /* QMUICheckbox.m in Sources */,
 				CD96A2BA28C74CCA00E87728 /* NSShadow+QMUI.m in Sources */,
-				CD72E7CC2B44AF8800AC528A /* QMUILayouterLinearVertical.m in Sources */,
 				CDB8CBB01DCC870800769DF0 /* UIControl+QMUI.m in Sources */,
 				D032060F2488E38900BB28E7 /* UITableViewHeaderFooterView+QMUI.m in Sources */,
 				D021DE38205E809500FFA408 /* UICollectionView+QMUICellSizeKeyCache.m in Sources */,
@@ -1833,7 +1850,6 @@
 				CDAB2D272357481700C96B31 /* UITextInputTraits+QMUI.m in Sources */,
 				FE8710FD22E499EC00DF1354 /* UIMenuController+QMUI.m in Sources */,
 				083551AA2438C0D000B8FEAB /* CALayer+QMUIViewAnimation.m in Sources */,
-				CD72E7C22B440DF000AC528A /* QMUILayouterItem.m in Sources */,
 				D09D4BDC24BF1561002D29FF /* UIVisualEffectView+QMUI.m in Sources */,
 				D062F65F22BD0DBD00737AD2 /* UIView+QMUITheme.m in Sources */,
 				CDC870261F68D63B000E8829 /* QMUIStaticTableViewCellData.m in Sources */,
@@ -1923,7 +1939,8 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = "";
+				MARKETING_VERSION = 5.0.0;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
 			};
@@ -1971,7 +1988,8 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = "";
+				MARKETING_VERSION = 5.0.0;
 				SDKROOT = iphoneos;
 				VALIDATE_PRODUCT = YES;
 			};
@@ -1995,7 +2013,7 @@
 					"$(inherited)",
 				);
 				INFOPLIST_FILE = QMUIKitTests/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -2024,7 +2042,7 @@
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				INFOPLIST_FILE = QMUIKitTests/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -2062,14 +2080,14 @@
 				GCC_WARN_NON_VIRTUAL_DESTRUCTOR = YES;
 				INFOPLIST_FILE = QMUIKit/Info.plist;
 				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
 				MACH_O_TYPE = mh_dylib;
-				MARKETING_VERSION = 4.8.0;
+				MARKETING_VERSION = "";
 				MTL_ENABLE_DEBUG_INFO = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.qmui.QMUIKit;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -2106,14 +2124,14 @@
 				GCC_WARN_NON_VIRTUAL_DESTRUCTOR = YES;
 				INFOPLIST_FILE = QMUIKit/Info.plist;
 				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
 				MACH_O_TYPE = mh_dylib;
-				MARKETING_VERSION = 4.8.0;
+				MARKETING_VERSION = "";
 				MTL_ENABLE_DEBUG_INFO = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = com.qmui.QMUIKit;
 				PRODUCT_NAME = "$(TARGET_NAME)";

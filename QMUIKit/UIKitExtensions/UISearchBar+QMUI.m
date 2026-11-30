@@ -57,7 +57,7 @@ QMUISynthesizeCGFloatProperty(qmuisb_centerPlaceholderCachedWidth2, setQmuisb_ce
             }
         };
         
-        // iOS 13 开始 UISearchBar 内部的输入框、取消按钮等 subviews 都由这个 class 创建、管理
+        // UISearchBar 内部的输入框、取消按钮等 subviews 都由这个 class 创建、管理
         ExtendImplementationOfVoidMethodWithoutArguments(NSClassFromString(@"_UISearchBarVisualProviderIOS"), NSSelectorFromString(@"setUpCancelButton"), ^(NSObject *selfObject) {
             UIButton *cancelButton = [selfObject qmui_valueForKey:@"cancelButton"];
             UISearchBar *searchBar = (UISearchBar *)cancelButton.superview.superview.superview;
@@ -95,7 +95,7 @@ QMUISynthesizeCGFloatProperty(qmuisb_centerPlaceholderCachedWidth2, setQmuisb_ce
             }
         }));
         
-        // iOS 13 下，UISearchBar 内的 UITextField 的 _placeholderLabel 会在 didMoveToWindow 时被重新设置 textColor，导致我们在 searchBar 添加到界面之前设置的 placeholderColor 失效，所以在这里重新设置一遍
+        // UISearchBar 内的 UITextField 的 _placeholderLabel 会在 didMoveToWindow 时被重新设置 textColor，导致我们在 searchBar 添加到界面之前设置的 placeholderColor 失效，所以在这里重新设置一遍
         // https://github.com/Tencent/QMUI_iOS/issues/830
         ExtendImplementationOfVoidMethodWithoutArguments([UISearchBar class], @selector(didMoveToWindow), ^(UISearchBar *selfObject) {
             if (selfObject.qmui_placeholderColor) {
@@ -103,7 +103,7 @@ QMUISynthesizeCGFloatProperty(qmuisb_centerPlaceholderCachedWidth2, setQmuisb_ce
             }
         });
 
-        // -[_UISearchBarLayout applyLayout] 是 iOS 13 系统新增的方法，该方法可能会在 -[UISearchBar layoutSubviews] 后调用，作进一步的布局调整。
+        // -[_UISearchBarLayout applyLayout] 可能会在 -[UISearchBar layoutSubviews] 后调用，作进一步的布局调整。
         Class _UISearchBarLayoutClass = NSClassFromString([NSString stringWithFormat:@"_%@%@",@"UISearchBar", @"Layout"]);
         OverrideImplementation(_UISearchBarLayoutClass, NSSelectorFromString(@"applyLayout"), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^(UIView *selfObject) {
@@ -131,29 +131,27 @@ QMUISynthesizeCGFloatProperty(qmuisb_centerPlaceholderCachedWidth2, setQmuisb_ce
             
         });
         
-        if (@available(iOS 14.0, *)) {
-            // iOS 14 beta 1 修改了 searchTextField 的 font 属性会导致 TextField 高度异常，从而导致 searchBarContainerView 的高度异常，临时修复一下
-            Class _UISearchBarContainerViewClass = NSClassFromString([NSString stringWithFormat:@"_%@%@",@"UISearchBar", @"ContainerView"]);
-            OverrideImplementation(_UISearchBarContainerViewClass, @selector(setFrame:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
-                return ^(UIView *selfObject, CGRect frame) {
-                    UISearchBar *searchBar = selfObject.subviews.firstObject;
-                    if ([searchBar isKindOfClass:[UISearchBar class]]) {
-                        if (searchBar.qmuisb_shouldFixLayoutWhenUsedAsTableHeaderView && searchBar.qmui_isActive) {
-                            // 刘海屏即使隐藏了 statusBar 也不会影响 containerView 的高度，要把 statusBar 计算在内
-                            CGFloat currentStatusBarHeight = IS_NOTCHED_SCREEN ? StatusBarHeightConstant : StatusBarHeight;
-                            if (frame.origin.y < currentStatusBarHeight + NavigationBarHeight) {
-                                // 非刘海屏在隐藏了 statusBar 后，如果只计算激活时的高度则为 50，这种情况下应该取 56
-                                frame.size.height = MAX(UISearchBar.qmuisb_seachBarDefaultActiveHeight + currentStatusBarHeight, 56);
-                                frame.origin.y = 0;
-                            }
+        // 修改 searchTextField 的 font 属性会导致 TextField 高度异常，从而导致 searchBarContainerView 的高度异常，这里修正一下
+        Class _UISearchBarContainerViewClass = NSClassFromString([NSString stringWithFormat:@"_%@%@",@"UISearchBar", @"ContainerView"]);
+        OverrideImplementation(_UISearchBarContainerViewClass, @selector(setFrame:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+            return ^(UIView *selfObject, CGRect frame) {
+                UISearchBar *searchBar = selfObject.subviews.firstObject;
+                if ([searchBar isKindOfClass:[UISearchBar class]]) {
+                    if (searchBar.qmuisb_shouldFixLayoutWhenUsedAsTableHeaderView && searchBar.qmui_isActive) {
+                        // 刘海屏即使隐藏了 statusBar 也不会影响 containerView 的高度，要把 statusBar 计算在内
+                        CGFloat currentStatusBarHeight = IS_NOTCHED_SCREEN ? StatusBarHeightConstant : StatusBarHeight;
+                        if (frame.origin.y < currentStatusBarHeight + NavigationBarHeight) {
+                            // 非刘海屏在隐藏了 statusBar 后，如果只计算激活时的高度则为 50，这种情况下应该取 56
+                            frame.size.height = MAX(UISearchBar.qmuisb_seachBarDefaultActiveHeight + currentStatusBarHeight, 56);
+                            frame.origin.y = 0;
                         }
                     }
-                    void (*originSelectorIMP)(id, SEL, CGRect);
-                    originSelectorIMP = (void (*)(id, SEL, CGRect))originalIMPProvider();
-                    originSelectorIMP(selfObject, originCMD, frame);
-                };
-            });
-        }
+                }
+                void (*originSelectorIMP)(id, SEL, CGRect);
+                originSelectorIMP = (void (*)(id, SEL, CGRect))originalIMPProvider();
+                originSelectorIMP(selfObject, originCMD, frame);
+            };
+        });
         
         // -[UISearchBarTextField setFrame:]
         OverrideImplementation(NSClassFromString([NSString stringWithFormat:@"%@%@",@"UISearchBarText", @"Field"]), @selector(setFrame:), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
@@ -174,8 +172,8 @@ QMUISynthesizeCGFloatProperty(qmuisb_centerPlaceholderCachedWidth2, setQmuisb_ce
         
         ExtendImplementationOfVoidMethodWithoutArguments([UISearchBar class], @selector(layoutSubviews), ^(UISearchBar *selfObject) {
             
-            // 修复 iOS 13 backgroundView 没有撑开到顶部的问题
-            if (IOS_VERSION >= 13.0 && selfObject.qmui_usedAsTableHeaderView && selfObject.qmui_isActive) {
+            // 修复 backgroundView 没有撑开到顶部的问题
+            if (selfObject.qmui_usedAsTableHeaderView && selfObject.qmui_isActive) {
                 selfObject.qmui_backgroundView.qmui_height = StatusBarHeightConstant + selfObject.qmui_height;
                 selfObject.qmui_backgroundView.qmui_top = -StatusBarHeightConstant;
             }
@@ -486,7 +484,7 @@ static char kAssociatedObjectKey_adjustTextFieldLayoutForIndexBar;
 }
 
 + (UIImage *)qmui_generateTextFieldBackgroundImageWithColor:(UIColor *)color {
-    // 背景图片的高度会决定输入框的高度，在 iOS 11 及以上，系统默认高度是 36，iOS 10 及以下的高度是 28 的搜索输入框的高度计算:QMUIKit/UIKitExtensions/UISearchBar+QMUI.m
+    // 背景图片的高度会决定输入框的高度，系统默认高度是 36 的搜索输入框的高度计算:QMUIKit/UIKitExtensions/UISearchBar+QMUI.m
     // 至于圆角，输入框会在 UIView 层面控制，背景图里无需处理
     return [[UIImage qmui_imageWithColor:color size:self.qmuisb_textFieldDefaultSize cornerRadius:0] resizableImageWithCapInsets:UIEdgeInsetsMake(10, 10, 10, 10)];
 }
@@ -692,7 +690,7 @@ static char kAssociatedObjectKey_rightAccessoryViewMargins;
 - (CGRect)qmuisb_adjustCancelButtonFrame:(CGRect)followingFrame {
     if (self.qmuisb_shouldFixLayoutWhenUsedAsTableHeaderView) {
         CGRect textFieldFrame = self.searchTextField.frame;
-        // iOS 13 当 searchBar 作为 tableHeaderView 使用时，并且非搜索状态下 searchBar.showsCancelButton = YES，则进入搜搜状态后再退出，可看到 cancelButton 下降过程中会有抖动
+        // 当 searchBar 作为 tableHeaderView 使用时，并且非搜索状态下 searchBar.showsCancelButton = YES，则进入搜搜状态后再退出，可看到 cancelButton 下降过程中会有抖动
         followingFrame = CGRectSetY(followingFrame, CGRectGetMinYVerticallyCenter(textFieldFrame, followingFrame));
     }
     
@@ -718,8 +716,8 @@ static char kAssociatedObjectKey_rightAccessoryViewMargins;
     if (!self.qmuisb_shouldFixLayoutWhenUsedAsTableHeaderView) return frame;
     
     // 重写 setFrame: 是为了这个 issue：https://github.com/Tencent/QMUI_iOS/issues/233
-    // iOS 11 下用 tableHeaderView 的方式使用 searchBar 的话，进入搜索状态时 y 偏上了，导致间距错乱
-    // iOS 13 iPad 在退出动画时 y 值可能为负，需要修正
+    // 用 tableHeaderView 的方式使用 searchBar 的话，进入搜索状态时 y 偏上了，导致间距错乱
+    // iPad 在退出动画时 y 值可能为负，需要修正
     
     if (self.qmui_searchController.isBeingDismissed && CGRectGetMinY(frame) < 0) {
         frame = CGRectSetY(frame, 0);
@@ -758,7 +756,7 @@ static char kAssociatedObjectKey_rightAccessoryViewMargins;
             frame = CGRectSetY(frame, 0);
         }
     }
-    // 强制在激活状态下 高度也为 56，方便后续做平滑过渡动画 (iOS 11 默认下，非刘海屏的机器激活后为 50，刘海屏激活后为 55)
+    // 强制在激活状态下 高度也为 56，方便后续做平滑过渡动画 (系统默认下，非刘海屏的机器激活后为 50，刘海屏激活后为 55)
     if (frame.size.height != 56) {
         frame.size.height = 56;
     }
@@ -767,13 +765,11 @@ static char kAssociatedObjectKey_rightAccessoryViewMargins;
 
 - (CGRect)qmuisb_adjustedSearchTextFieldFrameByOriginalFrame:(CGRect)frame {
     if (self.qmuisb_shouldFixLayoutWhenUsedAsTableHeaderView) {
-        if (@available(iOS 14.0, *)) {
-            // iOS 14 beta 1 修改了 searchTextField 的 font 属性会导致 TextField 高度异常，临时修复一下
-            CGFloat fixedHeight = UISearchBar.qmuisb_textFieldDefaultSize.height;
-            CGFloat offset = fixedHeight - frame.size.height;
-            frame.origin.y -= offset / 2.0;
-            frame.size.height = fixedHeight;
-        }
+        // 修改 searchTextField 的 font 属性会导致 TextField 高度异常，这里修正一下
+        CGFloat fixedHeight = UISearchBar.qmuisb_textFieldDefaultSize.height;
+        CGFloat offset = fixedHeight - frame.size.height;
+        frame.origin.y -= offset / 2.0;
+        frame.size.height = fixedHeight;
         if (self.qmui_isActive) {
             BOOL statusBarHidden = self.window.windowScene.statusBarManager.statusBarHidden;
             CGFloat visibleHeight = statusBarHidden ? 56 : 50;
@@ -877,7 +873,7 @@ static char kAssociatedObjectKey_rightAccessoryViewMargins;
 static CGSize textFieldDefaultSize;
 + (CGSize)qmuisb_textFieldDefaultSize {
     if (CGSizeIsEmpty(textFieldDefaultSize)) {
-        // 在 iOS 11 及以上，搜索输入框系统默认高度是 36，iOS 10 及以下的高度是 28
+        // 搜索输入框系统默认高度是 36
         textFieldDefaultSize = CGSizeMake(60, 36);
     }
     return textFieldDefaultSize;

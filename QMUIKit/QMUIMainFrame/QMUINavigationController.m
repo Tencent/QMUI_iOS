@@ -25,7 +25,6 @@
 #import "QMUILog.h"
 #import "QMUIMultipleDelegates.h"
 #import "QMUIWeakObjectContainer.h"
-#import <AVKit/AVKit.h>
 
 @protocol QMUI_viewWillAppearNotifyDelegate <NSObject>
 
@@ -129,6 +128,7 @@ static char kAssociatedObjectKey_qmui_viewWillAppearNotifyDelegate;
 
 - (void)qmui_didInitialize {
     [super qmui_didInitialize];
+    self.shouldProtectTransitionAnimation = YES;
     self.qmui_alwaysInvokeAppearanceMethods = YES;
     self.qmui_multipleDelegatesEnabled = YES;
     self.delegator = [[_QMUINavigationControllerDelegator alloc] init];
@@ -152,6 +152,11 @@ static char kAssociatedObjectKey_qmui_viewWillAppearNotifyDelegate;
     
     // 手势允许多次addTarget
     [self.interactivePopGestureRecognizer addTarget:self action:@selector(handleInteractivePopGestureRecognizer:)];
+#ifdef IOS26_SDK_ALLOWED
+    if (@available(iOS 26.0, *)) {
+        [self.interactiveContentPopGestureRecognizer addTarget:self action:@selector(handleInteractivePopGestureRecognizer:)];
+    }
+#endif
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -345,21 +350,17 @@ static char kAssociatedObjectKey_qmui_viewWillAppearNotifyDelegate;
     
     // 全局屏蔽返回按钮的文字
     if (QMUICMIActivated && !NeedsBackBarButtonItemTitle) {
-        if (@available(iOS 14.0, *)) {
-            // 用新 API 来屏蔽返回按钮的文字，才能保证 iOS 14 长按返回按钮时能正确出现 viewController title
-            currentViewController.navigationItem.backButtonDisplayMode = UINavigationItemBackButtonDisplayModeMinimal;
-            return;
-        }
-        // 业务自己设置的 backBarButtonItem 优先级高于配置表
-        if (!currentViewController.navigationItem.backBarButtonItem) {
-            currentViewController.navigationItem.backBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"" style:UIBarButtonItemStylePlain target:nil action:NULL];
-        }
+        // 用新 API 来屏蔽返回按钮的文字，才能保证长按返回按钮时能正确出现 viewController title
+        currentViewController.navigationItem.backButtonDisplayMode = UINavigationItemBackButtonDisplayModeMinimal;
     }
 }
 
 #pragma mark - 自定义方法
 
 - (BOOL)isViewControllerTransiting {
+    if (!self.shouldProtectTransitionAnimation) {
+        return NO;
+    }
     // 如果配置表里这个开关关闭，则为了使 isViewControllerTransiting 功能失效，强制返回 NO
     if (!PreventConcurrentNavigationControllerTransitions) {
         return NO;

@@ -20,33 +20,6 @@
 
 @implementation UITextField (QMUI)
 
-+ (void)load {
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        
-        // iOS 13 及以下版本需要重写该方法才能替换
-        // - (id) _clearButtonImageForState:(unsigned long)arg1;
-        // https://github.com/Tencent/QMUI_iOS/issues/1477
-        if (@available(iOS 14.0, *)) {
-        } else {
-            OverrideImplementation([UITextField class], NSSelectorFromString(@"_clearButtonImageForState:"), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
-                return ^UIImage *(UITextField *selfObject, UIControlState firstArgv) {
-                    
-                    if (selfObject.qmui_clearButtonImage && (firstArgv & UIControlStateNormal) == UIControlStateNormal) {
-                        return selfObject.qmui_clearButtonImage;
-                    }
-                    
-                    // call super
-                    UIImage *(*originSelectorIMP)(id, SEL, UIControlState);
-                    originSelectorIMP = (UIImage *(*)(id, SEL, UIControlState))originalIMPProvider();
-                    UIImage *result = originSelectorIMP(selfObject, originCMD, firstArgv);
-                    return result;
-                };
-            });
-        }
-    });
-}
-
 - (void)setQmui_selectedRange:(NSRange)qmui_selectedRange {
     self.selectedTextRange = [self qmui_convertUITextRangeFromNSRange:qmui_selectedRange];
 }
@@ -62,12 +35,10 @@
 static char kAssociatedObjectKey_clearButtonImage;
 - (void)setQmui_clearButtonImage:(UIImage *)qmui_clearButtonImage {
     objc_setAssociatedObject(self, &kAssociatedObjectKey_clearButtonImage, qmui_clearButtonImage, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (@available(iOS 14.0, *)) {
-        [self.qmui_clearButton setImage:qmui_clearButtonImage forState:UIControlStateNormal];
-        // 如果当前 clearButton 正在显示的时候把自定义图片去掉，需要重新 layout 一次才能让系统默认图片显示出来
-        if (!qmui_clearButtonImage) {
-            [self setNeedsLayout];
-        }
+    [self.qmui_clearButton setImage:qmui_clearButtonImage forState:UIControlStateNormal];
+    // 如果当前 clearButton 正在显示的时候把自定义图片去掉，需要重新 layout 一次才能让系统默认图片显示出来
+    if (!qmui_clearButtonImage) {
+        [self setNeedsLayout];
     }
 }
 

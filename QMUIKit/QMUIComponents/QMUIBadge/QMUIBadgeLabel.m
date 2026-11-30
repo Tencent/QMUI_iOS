@@ -15,9 +15,7 @@
     if (self = [super initWithFrame:frame]) {
         self.clipsToBounds = YES;
         self.textAlignment = NSTextAlignmentCenter;
-        if (@available(iOS 13.0, *)) {
-            self.layer.cornerCurve = kCACornerCurveContinuous;
-        }
+        self.layer.cornerCurve = kCACornerCurveContinuous;
 
         if (QMUICMIActivated) {
             self.backgroundColor = BadgeBackgroundColor;

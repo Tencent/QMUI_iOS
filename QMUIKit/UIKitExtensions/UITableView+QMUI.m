@@ -42,7 +42,7 @@ const NSUInteger kFloatValuePrecision = 4;// 统一一个小数点运算精度
                 originSelectorIMP = (UITableView * (*)(id, SEL, CGRect, UITableViewStyle))originalIMPProvider();
                 UITableView *result = originSelectorIMP(selfObject, originCMD, firstArgv, secondArgv);
                 
-                // iOS 11 之后 estimatedRowHeight 如果值为 UITableViewAutomaticDimension，estimate 效果也会生效（iOS 11 以前要 > 0 才会生效）。
+                // estimatedRowHeight 如果值为 UITableViewAutomaticDimension，estimate 效果也会生效。
                 // 而当使用 estimate 效果时，会导致 contentSize 之类的计算不准确，所以这里给一个途径让项目可以方便地控制 UITableView（不包含子类，例如 UIPickerTableView）的 estimatedRowHeight 效果的开关，至于 QMUITableView 会在自己内部 init 时调用
                 // https://github.com/Tencent/QMUI_iOS/issues/313
                 if (QMUICMIActivated && [NSStringFromClass(selfObject.class) isEqualToString:@"UITableView"]) {
@@ -95,32 +95,40 @@ const NSUInteger kFloatValuePrecision = 4;// 统一一个小数点运算精度
         
         // [UIKit Bug] 将 UISearchBar 作为 tableHeaderView 使用的 UITableView，如果同时设置了 estimatedRowHeight，则 contentSize 会错乱，导致滚动异常
         // https://github.com/Tencent/QMUI_iOS/issues/1161
-        if (@available(iOS 15.0, *)) {
-        } else {
-            /* - (void)_coalesceContentSizeUpdateWithDelta:(double)arg1; */
-            OverrideImplementation([UITableView class], NSSelectorFromString(@"_coalesceContentSizeUpdateWithDelta:"), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
-                return ^(UITableView *selfObject, CGFloat firstArgv) {
-                    
-                    // call super
-                    void (*originSelectorIMP)(id, SEL, CGFloat);
-                    originSelectorIMP = (void (*)(id, SEL, CGFloat))originalIMPProvider();
-                    originSelectorIMP(selfObject, originCMD, firstArgv);
-                    
-                    BOOL estimatesRowHeight = NO;
-                    [selfObject qmui_performSelector:NSSelectorFromString(@"_estimatesRowHeights") withPrimitiveReturnValue:&estimatesRowHeight];
-                    if (estimatesRowHeight && [selfObject.tableHeaderView isKindOfClass:UISearchBar.class]) {
-                        BeginIgnorePerformSelectorLeaksWarning
-                        [selfObject performSelector:NSSelectorFromString(@"_updateContentSize")];
-                        EndIgnorePerformSelectorLeaksWarning
-                    }
-                };
-            });
-        }
+        void (^fixBugOfTableViewContentSize)(UITableView *) = ^void(UITableView *tableView) {
+            BOOL estimatesRowHeight = NO;
+            [tableView qmui_performSelector:NSSelectorFromString(@"_estimatesRowHeights") withPrimitiveReturnValue:&estimatesRowHeight];
+            if (estimatesRowHeight && [tableView.tableHeaderView isKindOfClass:UISearchBar.class]) {
+                BeginIgnorePerformSelectorLeaksWarning
+                [tableView performSelector:NSSelectorFromString(@"_updateContentSize")];
+                EndIgnorePerformSelectorLeaksWarning
+            }
+        };
         
+        /* - (void)_coalesceContentSizeUpdateWithDelta:(double)arg1; */
+        OverrideImplementation([UITableView class], NSSelectorFromString(@"_coalesceContentSizeUpdateWithDelta:"), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+            return ^(UITableView *selfObject, CGFloat firstArgv) {
+                
+                // call super
+                void (*originSelectorIMP)(id, SEL, CGFloat);
+                originSelectorIMP = (void (*)(id, SEL, CGFloat))originalIMPProvider();
+                originSelectorIMP(selfObject, originCMD, firstArgv);
+                
+                if (fixBugOfTableViewContentSize) {
+                    fixBugOfTableViewContentSize(selfObject);
+                }
+            };
+        });
+        
+        // -[UITableView reloadData]
         OverrideImplementation([UITableView class], @selector(reloadData), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^(UITableView *selfObject) {
                 
-                // [UIKit Bug] iOS 11 及以上，关闭 estimated height 的 tableView 可能出现数据错乱引发 crash
+                if (selfObject.qmui_willReloadDataBlock) {
+                    selfObject.qmui_willReloadDataBlock(selfObject);
+                }
+                
+                // [UIKit Bug] 关闭 estimated height 的 tableView 可能出现数据错乱引发 crash
                 // https://github.com/Tencent/QMUI_iOS/issues/1243
                 if (![selfObject qmui_getBoundBOOLForKey:@"kHasCalledReloadDataOnce"] && [selfObject.dataSource respondsToSelector:@selector(numberOfSectionsInTableView:)]) {
                     NSInteger a = [selfObject.dataSource numberOfSectionsInTableView:selfObject];
@@ -150,8 +158,13 @@ const NSUInteger kFloatValuePrecision = 4;// 统一一个小数点运算精度
                 if (!selfObject.window && selfObject.superview && [selfObject.tableHeaderView isKindOfClass:UISearchBar.class]) {
                     [selfObject qmui_bindBOOL:YES forKey:@"kShouldFixContentSizeBugKey"];
                 }
+                
+                if (selfObject.qmui_didReloadDataBlock) {
+                    selfObject.qmui_didReloadDataBlock(selfObject);
+                }
             };
         });
+        
         OverrideImplementation([UITableView class], @selector(didMoveToWindow), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
             return ^(UITableView *selfObject) {
                 
@@ -186,8 +199,28 @@ const NSUInteger kFloatValuePrecision = 4;// 统一一个小数点运算精度
                 }
             };
         });
+        
+        if (@available(iOS 26.0, *)) {
+#pragma mark - -[UITableView didAddSubview:]
+            // [UIKit Bug] iOS 26 开始，sectionIndex（右侧索引条）在 tableView.subviews 里的位置被排到了 sectionHeader 的前面，导致不透明的 sectionHeader 背景会盖在索引条上，使索引条不可见
+            // 实测 iOS 18.3 里索引条位于 subviews 的末尾（即显示在最上层），而 iOS 26.0、26.2 均已反转，且各视图的 zPosition 恒为 0，也即层级完全由 subviews 的顺序决定
+            // 由于系统不会主动修改索引条的 zPosition，这里直接提升它的 zPosition 即可让它稳定显示在最上层，比在每次 layoutSubviews 后重新调整 subviews 顺序更省开销
+            // 注意系统对索引条的 hitTest 有特殊处理，不受 subviews 顺序影响，所以该 bug 只影响显示，不影响点击，这里也无需处理交互
+            // UITableViewIndex
+            Class indexViewClass = NSClassFromString([NSString qmui_stringByConcat:@"UITableView", @"Index", nil]);
+            if (indexViewClass) {
+                ExtendImplementationOfVoidMethodWithSingleArgument([UITableView class], @selector(didAddSubview:), UIView *, ^(UITableView *selfObject, UIView *firstArgv) {
+                    if ([firstArgv isKindOfClass:indexViewClass]) {
+                        firstArgv.layer.zPosition = 1;
+                    }
+                });
+            }
+        }
     });
 }
+
+QMUISynthesizeIdCopyProperty(qmui_willReloadDataBlock, setQmui_willReloadDataBlock)
+QMUISynthesizeIdCopyProperty(qmui_didReloadDataBlock, setQmui_didReloadDataBlock)
 
 // 防止 release 版本滚动到不合法的 indexPath 会 crash
 - (void)qmui_scrollToRowAtIndexPath:(NSIndexPath *)indexPath atScrollPosition:(UITableViewScrollPosition)scrollPosition animated:(BOOL)animated {
@@ -230,11 +263,7 @@ const NSUInteger kFloatValuePrecision = 4;// 统一一个小数点运算精度
     self.sectionIndexColor = TableSectionIndexColor;
     self.sectionIndexTrackingBackgroundColor = TableSectionIndexTrackingBackgroundColor;
     self.sectionIndexBackgroundColor = TableSectionIndexBackgroundColor;
-#ifdef IOS15_SDK_ALLOWED
-    if (@available(iOS 15.0, *)) {
-        self.sectionHeaderTopPadding = PreferredValueForTableViewStyle(self.style, TableViewSectionHeaderTopPadding, TableViewGroupedSectionHeaderTopPadding, TableViewInsetGroupedSectionHeaderTopPadding);
-    }
-#endif
+    self.sectionHeaderTopPadding = PreferredValueForTableViewStyle(self.style, TableViewSectionHeaderTopPadding, TableViewGroupedSectionHeaderTopPadding, TableViewInsetGroupedSectionHeaderTopPadding);
     
     self.qmui_insetGroupedCornerRadius = TableViewInsetGroupedCornerRadius;
     self.qmui_insetGroupedHorizontalInset = TableViewInsetGroupedHorizontalInset;
@@ -262,13 +291,47 @@ const NSUInteger kFloatValuePrecision = 4;// 统一一个小数点运算精度
     }
 }
 
+- (NSIndexPath *)qmui_firstIndexPath {
+    if (!self.dataSource) {
+        return nil;
+    }
+    NSInteger numberOfSections = [self numberOfSections];
+    if (numberOfSections <= 0) {
+        return nil;
+    }
+    for (NSInteger section = 0; section < numberOfSections; section++) {
+        NSInteger numberOfRows = [self numberOfRowsInSection:section];
+        if (numberOfRows > 0) {
+            return [NSIndexPath indexPathForRow:0 inSection:section];
+        }
+    }
+    return nil;
+}
+
+- (NSIndexPath *)qmui_lastIndexPath {
+    if (!self.dataSource) {
+        return nil;
+    }
+    NSInteger numberOfSections = [self numberOfSections];
+    if (numberOfSections <= 0) {
+        return nil;
+    }
+    for (NSInteger section = numberOfSections - 1; section >= 0; section--) {
+        NSInteger numberOfRows = [self numberOfRowsInSection:section];
+        if (numberOfRows > 0) {
+            return [NSIndexPath indexPathForRow:numberOfRows - 1 inSection:section];
+        }
+    }
+    return nil;
+}
+
 - (NSIndexPath *)qmui_indexPathForRowAtView:(UIView *)view {
     if (!view || !view.superview) {
         return nil;
     }
     
     if ([view isKindOfClass:[UITableViewCell class]] && ([NSStringFromClass(view.superview.class) isEqualToString:@"UITableViewWrapperView"] ? view.superview.superview : view.superview) == self) {
-        // iOS 11 下，cell.superview 是 UITableView，iOS 11 以前，cell.superview 是 UITableViewWrapperView
+        // 通常 cell.superview 是 UITableView，这里同时兼容了 cell.superview 是 UITableViewWrapperView 的情况
         return [self indexPathForCell:(UITableViewCell *)view];
     }
     
@@ -308,8 +371,8 @@ const NSUInteger kFloatValuePrecision = 4;// 统一一个小数点运算精度
 }
 
 - (NSArray<NSNumber *> *)qmui_indexForVisibleSectionHeaders {
-    // iOS 14 及以前的版本，只要某个 section 的 header 露出来了，该 section 里的第一个 cell 必定会出现在 visibleRows 内，但 iOS 15 必须是真的显示了 cell 才会出现在 visibleRows 里
-    // 这里针对 iOS 15 做个保护：如果最后一个可视 cell 刚好是该 section 的最后一个 cell，则检测范围再扩大到下一个 section，避免遗漏
+    // 某个 section 的 header 露出来了，但该 section 里的 cell 必须是真的显示了才会出现在 visibleRows 里
+    // 这里做个保护：如果最后一个可视 cell 刚好是该 section 的最后一个 cell，则检测范围再扩大到下一个 section，避免遗漏
     NSMutableArray<NSNumber *> *result = NSMutableArray.new;
     NSInteger sections = self.numberOfSections;
     for (NSInteger section = 0; section < sections; section++) {
@@ -371,7 +434,7 @@ const NSUInteger kFloatValuePrecision = 4;// 统一一个小数点运算精度
 }
 
 - (QMUITableViewCellPosition)qmui_positionForRowAtIndexPath:(NSIndexPath *)indexPath {
-    NSInteger numberOfRowsInSection = [self.dataSource tableView:self numberOfRowsInSection:indexPath.section];
+    NSInteger numberOfRowsInSection = [self.dataSource tableView:self numberOfRowsInSection:indexPath.section];// 这里只能从 dataSource 方法获取，不能使用 -[tableView numberOfRowsInSection:] 方法，后者会触发 reload，从而触发 heightForRow、cellForRow 等方法，如果在那些方法里访问 qmui_positionForRowAtIndexPath:，就会形成死循环。
     if (numberOfRowsInSection == 1) {
         return QMUITableViewCellPositionSingleInSection;
     }
@@ -394,7 +457,7 @@ const NSUInteger kFloatValuePrecision = 4;// 统一一个小数点运算精度
     return NO;
 }
 
-- (void)qmui_clearsSelection {
+- (void)qmui_clearSelection {
     NSArray<NSIndexPath *> *selectedIndexPaths = [self indexPathsForSelectedRows];
     for (NSIndexPath *indexPath in selectedIndexPaths) {
         [self deselectRowAtIndexPath:indexPath animated:YES];
@@ -481,10 +544,6 @@ const NSUInteger kFloatValuePrecision = 4;// 统一一个小数点运算精度
     QMUILog(@"UITableView (QMUI)", @"当开启了 UITableView 的 estimatedRow(SectionHeader / SectionFooter)Height 功能后，不应该手动修改 contentOffset 和 contentSize，也会影响 contentSize、sizeThatFits:、rectForXxx 等方法的计算，请注意确认当前是否存在不合理的业务代码。可添加 'QMUISymbolicUsingTableViewEstimatedHeightMakeWarning' 的 Symbolic Breakpoint 以捕捉此类信息。");
 }
 
-- (void)qmui_performBatchUpdates:(void (NS_NOESCAPE ^ _Nullable)(void))updates completion:(void (^ _Nullable)(BOOL finished))completion {
-    [self performBatchUpdates:updates completion:completion];
-}
-
 - (CGRect)qmui_indexFrame {
     CGRect indexFrame = CGRectZero;
     [self qmui_performSelector:NSSelectorFromString(@"indexFrame") withPrimitiveReturnValue:&indexFrame];
@@ -500,9 +559,54 @@ const NSUInteger kFloatValuePrecision = 4;// 统一一个小数点运算精度
 
 @implementation UITableView (QMUI_InsetGrouped)
 
+/**
+ InsetGrouped 的圆角值，系统统一通过 -[UITableViewCell _roundedGroupCornerRadius] 获取，所以 QMUI 直接 hook 它来实现 qmui_insetGroupedCornerRadius（以及 cell 级别的同名属性）。
+ 
+ iOS 26 之前，这个值最终只会被设置到 cell.layer.cornerRadius 上，所以旧版 QMUI 直接改 cell.layer.cornerRadius 也能生效；但在 iOS 26 的新外观下，cell 的背景及其圆角改为由 cell 内部的系统背景 view 通过 UIBackgroundConfiguration 绘制，cell.layer.cornerRadius 不再决定肉眼可见的圆角，所以改 cell.layer.cornerRadius 的旧方案会失效（表现为 cornerRadius 的值确实变了，但界面上依然是系统默认的圆角）。
+ 
+ hook 了取值方法后，cell 的 layer 圆角、背景圆角、以及根据 cell 位置决定的 maskedCorners 都由系统自己处理，不需要 QMUI 再逐个 cell 去改。仅当系统不存在这个私有方法时，才回退到旧的修改 cell.layer.cornerRadius 的方案。
+ */
+static SEL qmui_roundedGroupCornerRadiusSelector(void) {
+    // -[UITableViewCell _roundedGroupCornerRadius]
+    return NSSelectorFromString([NSString qmui_stringByConcat:@"_", @"rounded", @"Group", @"CornerRadius", nil]);
+}
+
+static BOOL qmui_canOverrideInsetGroupedCornerRadius(void) {
+    static BOOL result = NO;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        result = [UITableViewCell instancesRespondToSelector:qmui_roundedGroupCornerRadiusSelector()];
+    });
+    return result;
+}
+
 + (void)load {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
+        
+        BOOL canOverrideCornerRadius = qmui_canOverrideInsetGroupedCornerRadius();
+        
+        if (canOverrideCornerRadius) {
+            // -[UITableViewCell _roundedGroupCornerRadius]
+            OverrideImplementation([UITableViewCell class], qmui_roundedGroupCornerRadiusSelector(), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+                return ^CGFloat(UITableViewCell *selfObject) {
+                    
+                    // call super
+                    CGFloat (*originSelectorIMP)(id, SEL);
+                    originSelectorIMP = (CGFloat (*)(id, SEL))originalIMPProvider();
+                    CGFloat result = originSelectorIMP(selfObject, originCMD);
+                    
+                    UITableView *tableView = selfObject.qmui_tableView;
+                    if (tableView && tableView.style == UITableViewStyleInsetGrouped) {
+                        // cell 级别的值优先于 tableView 级别的值，系统会自行处理 cell 在 section 中的位置（即中间的 cell 不需要圆角），这里不用关心
+                        CGFloat cornerRadius = selfObject.qmui_insetGroupedCornerRadius;
+                        return cornerRadius < 0 ? tableView.qmui_insetGroupedCornerRadius : cornerRadius;
+                    }
+                    
+                    return result;
+                };
+            });
+        }
         
         // -[UITableViewDelegate tableView:willDisplayCell:forRowAtIndexPath:] 比这个还晚，所以不用担心触发 delegate
         OverrideImplementation([UITableView class], NSSelectorFromString(@"_configureCellForDisplay:forIndexPath:"), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
@@ -517,8 +621,12 @@ const NSUInteger kFloatValuePrecision = 4;// 统一一个小数点运算精度
                 QMUITableViewCellPosition position = [selfObject qmui_positionForRowAtIndexPath:indexPath];
                 cell.qmui_cellPosition = position;
                 
-                if (selfObject.style == UITableViewStyleInsetGrouped) {
-                    CGFloat cornerRadius = selfObject.qmui_insetGroupedCornerRadius;
+                // 系统不存在 _roundedGroupCornerRadius 时的回退方案
+                if (!canOverrideCornerRadius && selfObject.style == UITableViewStyleInsetGrouped) {
+                    CGFloat cornerRadius = cell.qmui_insetGroupedCornerRadius;
+                    if (cornerRadius < 0) {
+                        cornerRadius = selfObject.qmui_insetGroupedCornerRadius;
+                    }
                     if (position == QMUITableViewCellPositionMiddleInSection || position == QMUITableViewCellPositionNone) {
                         cornerRadius = 0;
                     }
@@ -531,26 +639,31 @@ const NSUInteger kFloatValuePrecision = 4;// 统一一个小数点运算精度
             };
         });
         
-        // -[UITableViewCell _setContentClipCorners:updateCorners:]，用来控制系统 InsetGrouped 的圆角（很多情况都会触发系统更新圆角，例如设置 cell.backgroundColor、...，对于 iOS 12 及以下的系统，则靠 -[UITableView _configureCellForDisplay:forIndexPath:] 来处理
-        // - (void) _setContentClipCorners:(unsigned long)arg1 updateCorners:(BOOL)arg2; (0x10db0a5b7)
-        OverrideImplementation([UITableViewCell class], NSSelectorFromString([NSString qmui_stringByConcat:@"_setContentClipCorners", @":", @"updateCorners", @":", nil]), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
-            return ^(UITableViewCell *selfObject, CACornerMask firstArgv, BOOL secondArgv) {
-                
-                // call super
-                void (*originSelectorIMP)(id, SEL, CACornerMask, BOOL);
-                originSelectorIMP = (void (*)(id, SEL, CACornerMask, BOOL))originalIMPProvider();
-                originSelectorIMP(selfObject, originCMD, firstArgv, secondArgv);
-                
-                UITableView *tableView = selfObject.qmui_tableView;
-                if (tableView && tableView.style == UITableViewStyleInsetGrouped) {
-                    CGFloat cornerRadius = tableView.qmui_insetGroupedCornerRadius;
-                    if (selfObject.qmui_cellPosition == QMUITableViewCellPositionMiddleInSection || selfObject.qmui_cellPosition == QMUITableViewCellPositionNone) {
-                        cornerRadius = 0;
+        // 系统不存在 _roundedGroupCornerRadius 时的回退方案：系统在很多情况下都会更新圆角（例如设置 cell.backgroundColor），所以要在这里重新覆盖一次
+        if (!canOverrideCornerRadius) {
+            // -[UITableViewCell _setContentClipCorners:updateCorners:]
+            OverrideImplementation([UITableViewCell class], NSSelectorFromString([NSString qmui_stringByConcat:@"_setContentClipCorners", @":", @"updateCorners", @":", nil]), ^id(__unsafe_unretained Class originClass, SEL originCMD, IMP (^originalIMPProvider)(void)) {
+                return ^(UITableViewCell *selfObject, CACornerMask firstArgv, BOOL secondArgv) {
+                    
+                    // call super
+                    void (*originSelectorIMP)(id, SEL, CACornerMask, BOOL);
+                    originSelectorIMP = (void (*)(id, SEL, CACornerMask, BOOL))originalIMPProvider();
+                    originSelectorIMP(selfObject, originCMD, firstArgv, secondArgv);
+                    
+                    UITableView *tableView = selfObject.qmui_tableView;
+                    if (tableView && tableView.style == UITableViewStyleInsetGrouped) {
+                        CGFloat cornerRadius = selfObject.qmui_insetGroupedCornerRadius;
+                        if (cornerRadius < 0) {
+                            cornerRadius = tableView.qmui_insetGroupedCornerRadius;
+                        }
+                        if (selfObject.qmui_cellPosition == QMUITableViewCellPositionMiddleInSection || selfObject.qmui_cellPosition == QMUITableViewCellPositionNone) {
+                            cornerRadius = 0;
+                        }
+                        selfObject.layer.cornerRadius = cornerRadius;
                     }
-                    selfObject.layer.cornerRadius = cornerRadius;
-                }
-            };
-        });
+                };
+            });
+        }
         
         
         // -[UITableView layoutMargins]，用来控制系统 InsetGrouped 的左右间距

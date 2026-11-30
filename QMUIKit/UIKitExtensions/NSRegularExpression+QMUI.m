@@ -17,7 +17,7 @@
 
 @implementation NSRegularExpression (QMUI)
 
-+ (NSRegularExpression *)qmui_cachedRegularExpressionWithPattern:(NSString *)pattern options:(NSRegularExpressionOptions)options {
++ (NSRegularExpression *)qmui_cachedRegularExpressionWithPattern:(NSString *)pattern options:(NSRegularExpressionOptions)options error:(NSError *__autoreleasing  _Nullable *)error {
     if (!pattern.length) return nil;
     
     static NSCache *cache = nil;
@@ -30,15 +30,19 @@
     NSString *key = [NSString stringWithFormat:@"%@_%@", pattern, @(options)];
     NSRegularExpression *reg = [cache objectForKey:key];
     if (!reg) {
-        reg = [NSRegularExpression regularExpressionWithPattern:pattern options:options error:nil];
+        reg = [NSRegularExpression regularExpressionWithPattern:pattern options:options error:error];
         if (!reg) return nil;
         [cache setObject:reg forKey:key];
     }
     return reg;
 }
 
++ (NSRegularExpression *)qmui_cachedRegularExpressionWithPattern:(NSString *)pattern options:(NSRegularExpressionOptions)options {
+    return [self qmui_cachedRegularExpressionWithPattern:pattern options:options error:nil];
+}
+
 + (NSRegularExpression *)qmui_cachedRegularExpressionWithPattern:(NSString *)pattern {
-    return [self qmui_cachedRegularExpressionWithPattern:pattern options:NSRegularExpressionCaseInsensitive];
+    return [self qmui_cachedRegularExpressionWithPattern:pattern options:NSRegularExpressionCaseInsensitive error:nil];
 }
 
 @end

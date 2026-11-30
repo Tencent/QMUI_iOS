@@ -24,6 +24,12 @@
 #import "UINavigationItem+QMUI.h"
 #import "QMUIAppearance.h"
 
+@interface UINavigationBar (QMUINavigationTitleView_Private)
+
+/// 实现在 UINavigationBar+QMUI.m，表示 shouldFixNavigationBarTitleViewDetachedBug 对应的修复当前是否生效（hook 已安装、开关打开、液态玻璃），不对业务暴露
+@property(class, nonatomic, assign, readonly) BOOL qmui_shouldApplyTitleViewDetachedFix;
+@end
+
 @interface QMUINavigationTitleView ()
 
 @property(nonatomic, strong, readonly) UIView *contentView;
@@ -94,32 +100,11 @@
 
 #pragma mark - 布局
 
-- (void)refreshLayout {
-    UINavigationBar *navigationBar = [self navigationBarSuperviewForSubview:self];
-    if (navigationBar) {
-        [navigationBar setNeedsLayout];
-    }
-    [self setNeedsLayout];
-}
-
 - (void)setNeedsLayout {
     [self updateTitleLabelSize];
     [self updateSubtitleLabelSize];
     [self updateSubAccessoryViewHidden];
     [super setNeedsLayout];
-}
-
-// 找到 titleView 所在的 navigationBar（iOS 11 及以后，titleView.superview.superview == navigationBar，iOS 10 及以前，titleView.superview == navigationBar）
-- (UINavigationBar *)navigationBarSuperviewForSubview:(UIView *)subview {
-    if (!subview.superview) {
-        return nil;
-    }
-    
-    if ([subview.superview isKindOfClass:[UINavigationBar class]]) {
-        return (UINavigationBar *)subview.superview;
-    }
-    
-    return [self navigationBarSuperviewForSubview:subview.superview];
 }
 
 - (void)updateTitleLabelSize {
@@ -379,54 +364,54 @@
 
 - (void)setMaximumWidth:(CGFloat)maximumWidth {
     _maximumWidth = maximumWidth;
-    [self refreshLayout];
+    [self qmui_setNeedsUpdateNavigationTitleViewLayout];
 }
 
 - (void)setPadding:(UIEdgeInsets)padding {
     _padding = padding;
-    [self refreshLayout];
+    [self qmui_setNeedsUpdateNavigationTitleViewLayout];
 }
 
 - (void)setContentHorizontalAlignment:(UIControlContentHorizontalAlignment)contentHorizontalAlignment {
     [super setContentHorizontalAlignment:contentHorizontalAlignment];
-    [self refreshLayout];
+    [self qmui_setNeedsUpdateNavigationTitleViewLayout];
 }
 
 - (void)setNeedsLoadingPlaceholderSpace:(BOOL)needsLoadingPlaceholderSpace {
     _needsLoadingPlaceholderSpace = needsLoadingPlaceholderSpace;
-    [self refreshLayout];
+    [self qmui_setNeedsUpdateNavigationTitleViewLayout];
 }
 
 - (void)setNeedsAccessoryPlaceholderSpace:(BOOL)needsAccessoryPlaceholderSpace {
     _needsAccessoryPlaceholderSpace = needsAccessoryPlaceholderSpace;
-    [self refreshLayout];
+    [self qmui_setNeedsUpdateNavigationTitleViewLayout];
 }
 
 - (void)setAccessoryViewOffset:(CGPoint)accessoryViewOffset {
     _accessoryViewOffset = accessoryViewOffset;
-    [self refreshLayout];
+    [self qmui_setNeedsUpdateNavigationTitleViewLayout];
 }
 
 - (void)setNeedsSubAccessoryPlaceholderSpace:(BOOL)needsSubAccessoryPlaceholderSpace {
     _needsSubAccessoryPlaceholderSpace = needsSubAccessoryPlaceholderSpace;
-    [self refreshLayout];
+    [self qmui_setNeedsUpdateNavigationTitleViewLayout];
 }
 
 - (void)setSubAccessoryViewOffset:(CGPoint)subAccessoryViewOffset {
     _subAccessoryViewOffset = subAccessoryViewOffset;
-    [self refreshLayout];
+    [self qmui_setNeedsUpdateNavigationTitleViewLayout];
 }
 
 - (void)setLoadingViewMarginRight:(CGFloat)loadingViewMarginRight {
     _loadingViewMarginRight = loadingViewMarginRight;
-    [self refreshLayout];
+    [self qmui_setNeedsUpdateNavigationTitleViewLayout];
 }
 
 - (void)setHorizontalTitleFont:(UIFont *)horizontalTitleFont {
     _horizontalTitleFont = horizontalTitleFont;
     if (self.style == QMUINavigationTitleViewStyleDefault) {
         self.titleLabel.font = horizontalTitleFont;
-        [self refreshLayout];
+        [self qmui_setNeedsUpdateNavigationTitleViewLayout];
     }
 }
 
@@ -434,7 +419,7 @@
     _horizontalSubtitleFont = horizontalSubtitleFont;
     if (self.style == QMUINavigationTitleViewStyleDefault) {
         self.subtitleLabel.font = horizontalSubtitleFont;
-        [self refreshLayout];
+        [self qmui_setNeedsUpdateNavigationTitleViewLayout];
     }
 }
 
@@ -442,7 +427,7 @@
     _verticalTitleFont = verticalTitleFont;
     if (self.style == QMUINavigationTitleViewStyleSubTitleVertical) {
         self.titleLabel.font = verticalTitleFont;
-        [self refreshLayout];
+        [self qmui_setNeedsUpdateNavigationTitleViewLayout];
     }
 }
 
@@ -450,30 +435,30 @@
     _verticalSubtitleFont = verticalSubtitleFont;
     if (self.style == QMUINavigationTitleViewStyleSubTitleVertical) {
         self.subtitleLabel.font = verticalSubtitleFont;
-        [self refreshLayout];
+        [self qmui_setNeedsUpdateNavigationTitleViewLayout];
     }
 }
 
 - (void)setTitleEdgeInsets:(UIEdgeInsets)titleEdgeInsets {
     _titleEdgeInsets = titleEdgeInsets;
-    [self refreshLayout];
+    [self qmui_setNeedsUpdateNavigationTitleViewLayout];
 }
 
 - (void)setSubtitleEdgeInsets:(UIEdgeInsets)subtitleEdgeInsets {
     _subtitleEdgeInsets = subtitleEdgeInsets;
-    [self refreshLayout];
+    [self qmui_setNeedsUpdateNavigationTitleViewLayout];
 }
 
 - (void)setTitle:(NSString *)title {
     _title = title;
     self.titleLabel.text = title;
-    [self refreshLayout];
+    [self qmui_setNeedsUpdateNavigationTitleViewLayout];
 }
 
 - (void)setSubtitle:(NSString *)subtitle {
     _subtitle = subtitle;
     self.subtitleLabel.text = subtitle;
-    [self refreshLayout];
+    [self qmui_setNeedsUpdateNavigationTitleViewLayout];
 }
 
 - (void)setAccessoryType:(QMUINavigationTitleViewAccessoryType)accessoryType {
@@ -488,7 +473,7 @@
     if (accessoryType == QMUINavigationTitleViewAccessoryTypeNone) {
         [self.accessoryTypeView removeFromSuperview];
         self.accessoryTypeView = nil;
-        [self refreshLayout];
+        [self qmui_setNeedsUpdateNavigationTitleViewLayout];
         return;
     }
     
@@ -510,7 +495,7 @@
         [self.contentView addSubview:self.accessoryTypeView];
     }
     
-    [self refreshLayout];
+    [self qmui_setNeedsUpdateNavigationTitleViewLayout];
 }
 
 - (void)setAccessoryView:(UIView *)accessoryView {
@@ -524,7 +509,7 @@
         [self.accessoryView sizeToFit];
         [self.contentView addSubview:self.accessoryView];
     }
-    [self refreshLayout];
+    [self qmui_setNeedsUpdateNavigationTitleViewLayout];
 }
 
 - (void)setSubAccessoryView:(UIView *)subAccessoryView {
@@ -538,7 +523,7 @@
         [self.contentView addSubview:self.subAccessoryView];
     }
     
-    [self refreshLayout];
+    [self qmui_setNeedsUpdateNavigationTitleViewLayout];
 }
 
 - (void)updateSubAccessoryViewHidden {
@@ -566,7 +551,7 @@
             _loadingView = nil;
         }
     }
-    [self refreshLayout];
+    [self qmui_setNeedsUpdateNavigationTitleViewLayout];
 }
 
 - (void)setLoadingViewHidden:(BOOL)loadingViewHidden {
@@ -574,14 +559,14 @@
     if (self.needsLoadingView) {
         loadingViewHidden ? [self.loadingView stopAnimating] : [self.loadingView startAnimating];
     }
-    [self refreshLayout];
+    [self qmui_setNeedsUpdateNavigationTitleViewLayout];
 }
 
 - (void)setLoadingViewSize:(CGSize)loadingViewSize {
     _loadingViewSize = loadingViewSize;
     if (self.loadingView) {
         self.loadingView.qmui_size = loadingViewSize;
-        [self refreshLayout];
+        [self qmui_setNeedsUpdateNavigationTitleViewLayout];
     }
 }
 
@@ -617,7 +602,7 @@
         self.subtitleLabel.font = self.horizontalSubtitleFont;
     }
     
-    [self refreshLayout];
+    [self qmui_setNeedsUpdateNavigationTitleViewLayout];
 }
 
 - (void)tintColorDidChange {
@@ -654,7 +639,7 @@
         [self.delegate didTouchTitleView:self isActive:active];
     }
     self.active = active;
-    [self refreshLayout];
+    [self qmui_setNeedsUpdateNavigationTitleViewLayout];
 }
 
 + (void)load {
@@ -853,6 +838,34 @@ static char kAssociatedObjectKey_useAsNavigationTitleView;
 
 - (BOOL)qmui_useAsNavigationTitleView {
     return [((NSNumber *)objc_getAssociatedObject(self, &kAssociatedObjectKey_useAsNavigationTitleView)) boolValue];
+}
+
+- (void)qmui_setNeedsUpdateNavigationTitleViewLayout {
+    if (!self.qmui_useAsNavigationTitleView) return;
+    // 尺寸为 0 时 titleView 会被系统从 navigationBar 上移除，此时只改 sizeThatFits: 不会让系统重新量，需要主动通知，详见 +[UINavigationBar qmui_fixTitleViewDetachedBugIfNeeded]。
+    // 只在不在 window 时才调用：在 window 内时下面的 setNeedsLayout 已经足够，无条件调用会和系统的重新测量、重新挂载 titleView 互相触发，陷入死循环。
+    // 和 hook 共用同一个生效条件（hook 已安装、开关打开、液态玻璃），修复未生效时不需要这一步。
+    if (!self.window && UINavigationBar.qmui_shouldApplyTitleViewDetachedFix) {
+        [self invalidateIntrinsicContentSize];
+    }
+    UINavigationBar *navigationBar = [self qmuitv_findNavigationBarFromSubview:self];
+    if (navigationBar) {
+        [navigationBar setNeedsLayout];
+    }
+    [self setNeedsLayout];
+}
+
+// 找到 titleView 所在的 navigationBar（iOS 11 及以后，titleView.superview.superview == navigationBar，iOS 10 及以前，titleView.superview == navigationBar）
+- (UINavigationBar *)qmuitv_findNavigationBarFromSubview:(UIView *)subview {
+    if (!subview.superview) {
+        return nil;
+    }
+    
+    if ([subview.superview isKindOfClass:[UINavigationBar class]]) {
+        return (UINavigationBar *)subview.superview;
+    }
+    
+    return [self qmuitv_findNavigationBarFromSubview:subview.superview];
 }
 
 @end

@@ -53,7 +53,6 @@ static NSMutableArray <QMUIToastView *> *kToastViews = nil;
 }
 
 - (void)dealloc {
-    [self removeNotifications];
     if ([kToastViews containsObject:self]) {
         [kToastViews removeObject:self];
     }
@@ -78,7 +77,8 @@ static NSMutableArray <QMUIToastView *> *kToastViews = nil;
     self.dimmingView.backgroundColor = UIColorClear;
     [self addSubview:self.dimmingView];
     
-    [self registerNotifications];
+    // 横竖屏切换、iPad 分屏等导致 parentView 大小变化时，跟随 parentView 改变大小，从而触发 layoutSubviews 重新布局（代替已废弃的 UIApplicationDidChangeStatusBarOrientationNotification）
+    self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
 }
 
 - (void)didMoveToSuperview {
@@ -154,12 +154,12 @@ static NSMutableArray <QMUIToastView *> *kToastViews = nil;
     CGFloat limitWidth = contentWidth - UIEdgeInsetsGetHorizontalValue(marginInsets);
     CGFloat limitHeight = contentHeight - UIEdgeInsetsGetVerticalValue(marginInsets);
     
-    if ([QMUIKeyboardManager isKeyboardVisible]) {
+    if (QMUIKeyboardManager.keyboardVisible && !QMUIKeyboardManager.floatingKeyboard) {
         // 处理键盘相关逻辑，当键盘在显示的时候，内容高度会减去键盘的高度以使 Toast 居中
-        CGRect keyboardFrame = [QMUIKeyboardManager currentKeyboardFrame];
-        CGRect parentViewRect = [[QMUIKeyboardManager keyboardWindow] convertRect:self.parentView.frame fromView:self.parentView.superview];
-        CGRect intersectionRect = CGRectIntersection(keyboardFrame, parentViewRect);
-        CGRect overlapRect = CGRectIsValidated(intersectionRect) ? CGRectFlatted(intersectionRect) : CGRectZero;
+        CGRect keyboardRect = QMUIKeyboardManager.keyboardRectInScreenCoordinates;
+        CGRect keyboardRectInParentView = [QMUIKeyboardManager convertKeyboardRect:keyboardRect toView:self.parentView];
+        CGRect intersectionRect = CGRectIntersection(keyboardRect, keyboardRectInParentView);
+        CGRect overlapRect = CGRectIsValidated(intersectionRect) ? intersectionRect : CGRectZero;
         contentHeight -= CGRectGetHeight(overlapRect);
     }
     
@@ -185,24 +185,6 @@ static NSMutableArray <QMUIToastView *> *kToastViews = nil;
         // backgroundView的frame跟contentView一样，contentView里面的subviews如果需要在视觉上跟backgroundView有个padding，那么就自己在自定义的contentView里面做。
         self.backgroundView.frame = self.contentView.frame;
     }
-}
-
-#pragma mark - 横竖屏
-
-- (void)registerNotifications {
-    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(statusBarOrientationDidChange:) name:UIApplicationDidChangeStatusBarOrientationNotification object:nil];
-}
-
-- (void)removeNotifications {
-    [[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationDidChangeStatusBarOrientationNotification object:nil];
-}
-
-- (void)statusBarOrientationDidChange:(NSNotification *)notification {
-    if (!self.parentView) {
-        return;
-    }
-    [self setNeedsLayout];
-    [self layoutIfNeeded];
 }
 
 #pragma mark - Show and Hide

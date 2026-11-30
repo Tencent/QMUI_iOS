@@ -153,12 +153,17 @@ static char kAssociatedObjectKey_badgeOffsetLandscape;
     return [((NSNumber *)objc_getAssociatedObject(self, &kAssociatedObjectKey_badgeOffsetLandscape)) CGPointValue];
 }
 
+static char kAssociatedObjectKey_badgeView;
 - (void)setQmui_badgeView:(__kindof UIView *)qmui_badgeView {
+    objc_setAssociatedObject(self, &kAssociatedObjectKey_badgeView, qmui_badgeView, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (qmui_badgeView) {
+        [self updateViewDidSetBlockIfNeeded];
+    }
     self.qmui_view.qmui_badgeView = qmui_badgeView;
 }
 
 - (__kindof UIView *)qmui_badgeView {
-    return self.qmui_view.qmui_badgeView;
+    return (__kindof UIView *)objc_getAssociatedObject(self, &kAssociatedObjectKey_badgeView);
 }
 
 - (void)setQmui_badgeViewDidLayoutBlock:(void (^)(__kindof UIView * _Nonnull, __kindof UIView * _Nonnull))qmui_badgeViewDidLayoutBlock {
@@ -259,6 +264,7 @@ static char kAssociatedObjectKey_updatesIndicatorOffsetLandscape;
             
             view.qmui_badgeString = item.qmui_badgeString;
             view.qmui_shouldShowUpdatesIndicator = item.qmui_shouldShowUpdatesIndicator;
+            view.qmui_badgeView = item.qmui_badgeView;
         };
         
         // 为 qmui_viewDidSetBlock 赋值前 item 已经 set 完 view，则手动触发一次

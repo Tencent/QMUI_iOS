@@ -54,18 +54,18 @@ typedef NS_ENUM(NSInteger, QMUINavigationTitleViewAccessoryType) {
 
 
 /**
- *  可作为 UIViewController 顶部导航栏里的标题控件，通过 self.navigationItem.titleView 来设置。当调用 -[UIViewController setTitle:] 或 -[UINavigationItem setTitle:] 时，会自动更新 QMUINavigationTitleView 的内容。
- *
- *  也可以当成单独的组件，脱离 UIViewController 使用，就跟普通组件一样。
- *
- *  支持主副标题，且可控制主副标题的布局方式（水平或垂直）；支持在左边显示loading，在右边显示accessoryView（如箭头）。
- *
- *  默认情况下 titleView 是不支持点击的，需要支持点击的情况下，请把 `userInteractionEnabled` 设为 `YES`。
- *
- *  若要监听 titleView 的点击事件，有两种方法：
- *
- *  1. 使用 UIControl 默认的 addTarget:action:forControlEvents: 方式。这种适用于单纯的点击，不需要涉及到状态切换等。
- *  2. 使用 QMUINavigationTitleViewDelegate 提供的接口。这种一般配合 titleView.accessoryType 来使用，这样就不用自己去做 accessoryView 的旋转、active 状态的维护等。
+ * 可作为 UIViewController 顶部导航栏里的标题控件，通过 self.navigationItem.titleView 来设置。当调用 -[UIViewController setTitle:] 或 -[UINavigationItem setTitle:] 时，会自动更新 QMUINavigationTitleView 的内容。
+ * 
+ * 也可以当成单独的组件，脱离 UIViewController 使用，就跟普通组件一样。
+ * 
+ * 支持主副标题，且可控制主副标题的布局方式（水平或垂直）；支持在左边显示loading，在右边显示accessoryView（如箭头）。
+ * 
+ * 默认情况下 titleView 是不支持点击的，需要支持点击的情况下，请把 `userInteractionEnabled` 设为 `YES`。
+ * 
+ * 若要监听 titleView 的点击事件，有两种方法：
+ * 
+ * 1. 使用 UIControl 默认的 addTarget:action:forControlEvents: 方式。这种适用于单纯的点击，不需要涉及到状态切换等。
+ * 2. 使用 QMUINavigationTitleViewDelegate 提供的接口。这种一般配合 titleView.accessoryType 来使用，这样就不用自己去做 accessoryView 的旋转、active 状态的维护等。
  */
 @interface QMUINavigationTitleView : UIControl
 
@@ -189,4 +189,7 @@ typedef NS_ENUM(NSInteger, QMUINavigationTitleViewAccessoryType) {
 /// 标记当前 view 是用于自定义的导航栏标题，QMUI 可以帮你自动处理系统的一些布局 bug，并且保证 pop 时导航栏标题颜色不会被前一个界面影响。
 /// 对于 QMUINavigationTitleView 而言默认值为 YES，其他 UIView 默认值为 NO。
 @property(nonatomic, assign) BOOL qmui_useAsNavigationTitleView;
+
+/// 标题内容发生变化后，业务主动去调用这个来让导航栏去刷新你的标题的布局
+- (void)qmui_setNeedsUpdateNavigationTitleViewLayout;
 @end

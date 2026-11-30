@@ -57,6 +57,11 @@ QMUISynthesizeIdStrongProperty(qbt_statesWithImageTintColor, setQbt_statesWithIm
                     }
                 } else {
                     [selfObject.qbt_statesWithTitle removeObject:@(state)];
+                    // 当 title 为空且之前使用过 titleAttributes 时，需要显式清空 attributedTitle
+                    // 否则 qbt_syncTitleByStates 里不会处理已被移除的 state，导致文本无法清空
+                    if (selfObject.qbt_titleAttributes.count) {
+                        [selfObject setAttributedTitle:nil forState:state];
+                    }
                 }
                 
                 // call super
