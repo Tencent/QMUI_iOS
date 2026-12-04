@@ -135,9 +135,14 @@ static UIWindow *kMenuControllerWindow = nil;
 }
 
 + (UIWindow *)qmuimc_firstResponderWindowExceptMainWindow {
+    NSArray<UIScene *> *scenes = nil;
+    if (@available(iOS 13.0, *)) {
+        scenes = UIApplication.sharedApplication.connectedScenes.allObjects;
+    }
+    UIWindow *mainWindow = [UIMenuController qmuimc_mainWindowForAppDelegate:UIApplication.sharedApplication.delegate scenes:scenes];
     __block UIWindow *resultWindow = nil;
     [QMUIHelper.qmui_allWindows enumerateObjectsUsingBlock:^(__kindof UIWindow * _Nonnull window, NSUInteger idx, BOOL * _Nonnull stop) {
-        if (window != UIApplication.sharedApplication.delegate.window) {
+        if (window != mainWindow) {
             UIResponder *responder = [UIMenuController qmuimc_findFirstResponderInView:window];
             if (responder) {
                 resultWindow = window;
@@ -146,6 +151,32 @@ static UIWindow *kMenuControllerWindow = nil;
         }
     }];
     return resultWindow;
+}
+
+/// 找出用于“排除”的主窗口。
+/// issue #1700：UIApplicationDelegate.window 是可选属性，SceneDelegate 架构下 AppDelegate 并不实现 window，
+/// 直接向它发送 window 会在弹出菜单时崩在 unrecognized selector 上；此时退回当前前台活跃 scene 的 keyWindow。
++ (UIWindow *)qmuimc_mainWindowForAppDelegate:(id<UIApplicationDelegate>)appDelegate scenes:(NSArray<UIScene *> *)scenes {
+    if ([appDelegate respondsToSelector:@selector(window)]) {
+        return appDelegate.window;
+    }
+    if (@available(iOS 13.0, *)) {
+        for (UIScene *scene in scenes) {
+            if (![scene isKindOfClass:UIWindowScene.class]) {
+                continue;
+            }
+            UIWindowScene *windowScene = (UIWindowScene *)scene;
+            if (windowScene.activationState != UISceneActivationStateForegroundActive) {
+                continue;
+            }
+            for (UIWindow *window in windowScene.windows) {
+                if (window.isKeyWindow) {
+                    return window;
+                }
+            }
+        }
+    }
+    return nil;
 }
 
 + (UIResponder *)qmuimc_findFirstResponderInView:(UIView *)view {
