@@ -47,4 +47,22 @@
     XCTAssertFalse([searchBar qmui_valueForKey:@"_searchController"]);
 }
 
+// issue #1663：手动给 controller 换根视图后，新根视图没有 viewDidLoad 时打的标记，qmui_viewController 仍要能找回宿主 controller。
+- (void)testViewControllerRootViewAfterReplacingView {
+    UIViewController *viewController = [[UIViewController alloc] init];
+    [viewController loadViewIfNeeded];
+    XCTAssertEqual(viewController.view.qmui_viewController, viewController);
+
+    UIView *replacementView = [[UIView alloc] init];
+    viewController.view = replacementView;
+    XCTAssertFalse(replacementView.qmui_isControllerRootView);
+    XCTAssertNil(replacementView.superview);
+    XCTAssertEqual(replacementView.qmui_viewController, viewController);
+
+    // 子视图仍通过父视图找到同一个 controller。
+    UIView *subview = [[UIView alloc] init];
+    [replacementView addSubview:subview];
+    XCTAssertEqual(subview.qmui_viewController, viewController);
+}
+
 @end
