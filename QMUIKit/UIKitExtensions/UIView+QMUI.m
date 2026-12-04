@@ -300,7 +300,17 @@ static char kAssociatedObjectKey_viewController;
     if (self.qmui_isControllerRootView) {
         return (__kindof UIViewController *)((QMUIWeakObjectContainer *)objc_getAssociatedObject(self, &kAssociatedObjectKey_viewController)).object;
     }
-    return self.superview.qmui_viewController;
+    __kindof UIViewController *viewController = self.superview.qmui_viewController;
+    if (viewController) {
+        return viewController;
+    }
+    // issue #1663：根视图的标记只在 viewDidLoad 时打（见 UIViewController (QMUI_View) 的 swizzle），
+    // 之后手动 setView: 换上的根视图没有标记、superview 也为 nil，这里沿 nextResponder 链把它找回来。
+    UIResponder *responder = self.nextResponder;
+    while (responder && ![responder isKindOfClass:UIViewController.class]) {
+        responder = responder.nextResponder;
+    }
+    return (__kindof UIViewController *)responder;
 }
 
 @end
