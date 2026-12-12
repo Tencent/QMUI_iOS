@@ -82,7 +82,10 @@
         }
         return [NSString stringWithFormat:@"%@%@", [self substringToIndex:1].uppercaseString, [self substringFromIndex:1]].copy;
     }
-    return nil;
+    // An empty receiver has no first character to upper-case, and callers append
+    // the answer straight into a mutable string, so answer with itself the way
+    // the system capitalizedString does instead of returning nil.
+    return self;
 }
 
 + (NSString *)hexLetterStringWithInteger:(NSInteger)integer {

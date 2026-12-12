@@ -308,4 +308,14 @@
     XCTAssertEqual(multiParaString.qmui_textAlignment, NSTextAlignmentRight);
 }
 
+- (void)testCapitalizedStringOfEmptyString {
+    // An empty receiver has no first character to upper-case, and the system
+    // capitalizedString answers with an empty string for it. QMUICommonDefines.h
+    // appends the result of qmui_capitalizedString straight into a mutable
+    // string, so a nil there raises NSInvalidArgumentException instead.
+    NSString *emptyString3 = @"";
+    XCTAssertEqualObjects(emptyString3.capitalizedString, @"");
+    XCTAssertEqualObjects(emptyString3.qmui_capitalizedString, @"");
+}
+
 @end
